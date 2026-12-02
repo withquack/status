@@ -2,6 +2,7 @@
 // Copied from land (src/components/status-row.astro) by land.mjs. Change it there, then run `node land.mjs`.
 import Icon from "./icon.astro";
 import { panel } from "./status-panel";
+import { machineWhere } from "../data/machines";
 import { rowId, type Machine } from "../data/status";
 
 /**
@@ -30,6 +31,8 @@ interface Props {
 
 const { machine } = Astro.props;
 const name = machine?.name ?? "";
+// Where a machine of ours is (src/data/machines.ts); a site has no place of its own.
+const where = machineWhere[name.toLowerCase()] ?? "";
 
 // Figures in a shape this page does not know, as from an API older or newer than it, leave the panel empty for the
 // page to draw: the site still builds.
@@ -49,8 +52,14 @@ try {
   <summary class="block cursor-pointer list-none px-4 pb-4 pt-[calc(1rem-1px)] transition-colors duration-70 ease-productive hover:bg-layer-hover focus-inset [&::-webkit-details-marker]:hidden">
     <span data-lines class="block">
     <span class="flex h-6 items-center gap-3">
-      <span data-name class="min-w-0 flex-1 truncate type-heading-02">
-        {name}
+      <!-- The name, then where the machine is; when the line is short of room, the place gives way first. -->
+      <span class="flex min-w-0 flex-1 items-baseline gap-2">
+        <span data-name class="min-w-0 truncate type-heading-02">
+          {name}
+        </span>
+        <span data-where class="min-w-0 shrink-[100] truncate type-body-01 text-secondary">
+          {where}
+        </span>
       </span>
       <span data-state class="invisible h-6"></span>
       <Icon
