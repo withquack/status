@@ -1,0 +1,43 @@
+---
+// Copied from land (src/components/icon.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import type { SvgComponent } from "astro/types";
+
+/**
+ * An interface icon from src/icons. The drawings are from IBM's Carbon
+ * icon set (Apache License 2.0), copied unchanged; to add one, save its
+ * 32px SVG into src/icons under Carbon's file name. The exception is
+ * "arrow", which is QuackHost's own: drawn square by square on a grid, with
+ * hard edges, like the goose on the account button.
+ *
+ * Icons take the current text colour and are hidden from screen readers,
+ * so always pair one with visible text or an aria-label on its parent.
+ */
+interface Props {
+  /** File name in src/icons, without ".svg". */
+  name: string;
+  /** Rendered size in pixels. Carbon's sizes are 16, 20, 24 and 32. */
+  size?: 16 | 20 | 24 | 32;
+  class?: string;
+}
+
+const icons = import.meta.glob<{ default: SvgComponent }>("../icons/*.svg", {
+  eager: true,
+});
+
+const { name, size = 20, class: className } = Astro.props;
+const Svg = icons[`../icons/${name}.svg`]?.default;
+
+if (!Svg) {
+  throw new Error(`Icon "${name}" was not found in src/icons.`);
+}
+---
+
+<Svg
+  width={size}
+  height={size}
+  fill="currentColor"
+  aria-hidden="true"
+  class={["shrink-0", name === "arrow" && "pixel-arrow", className]
+    .filter(Boolean)
+    .join(" ")}
+/>

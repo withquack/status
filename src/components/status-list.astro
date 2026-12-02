@@ -1,0 +1,453 @@
+---
+// Copied from land (src/components/status-list.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import StatusRow from "./status-row.astro";
+import { links } from "../data/site";
+import type { Machine } from "../data/status";
+
+/**
+ * Service Status' list: a row for every machine, and every check on none
+ * of our machines, as api.quack.host groups them. The rows are drawn when
+ * the site is built, from what the API had then; the figures are asked
+ * for when the page opens, and again every minute while it is in view,
+ * and fill boxes that were drawn at their size, so nothing moves when they
+ * arrive. A machine the site was built without gets a row of its own at
+ * the end when the figures arrive. What a row shows opened is drawn by
+ * status-panel.ts.
+ */
+interface Props {
+  machines: Machine[];
+}
+
+const { machines } = Astro.props;
+
+/** What each day's bar means, in the colours the script gives it. */
+const legend = [
+  { label: "100%", fill: "bg-support-success" },
+  { label: "99% or more", fill: "bg-support-warning" },
+  { label: "less than 99%", fill: "bg-support-error" },
+  { label: "no figures", fill: "bg-gray-70" },
+];
+---
+
+<div data-status>
+  <noscript>
+    <p class="max-w-[40rem] text-pretty text-secondary">
+      The figures are fetched by JavaScript, so without it they are only on <a
+        href={links.statusPage}
+        class="link">HetrixTools' own page</a
+      >.
+    </p>
+  </noscript>
+
+  <div data-notice hidden class="mt-6 border-l-[3px] bg-layer px-4 py-4">
+    <p data-notice-title class="type-heading-02"></p>
+    <p data-notice-body class="mt-1 whitespace-pre-line text-pretty"></p>
+    <p data-notice-affects class="mt-2 type-body-01 text-secondary"></p>
+  </div>
+
+  <script is:inline>
+    // One screen pixel in CSS pixels, for the day bars in status-row.astro, before they are first drawn; again when
+    // the page is zoomed or moved to a screen of another scale.
+    (function measure() {
+      document.documentElement.style.setProperty("--dp", 1 / devicePixelRatio + "px");
+      matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener("change", measure, { once: true });
+    })();
+  </script>
+  <div data-list class="mt-6">
+    {machines.map((machine) => <StatusRow machine={machine} />)}
+  </div>
+  <script is:inline>
+    // A row named in the address is open from the first frame.
+    (function () {
+      try {
+        var row = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+        if (row && row.hasAttribute("data-machine")) row.open = true;
+      } catch (error) {}
+    })();
+  </script>
+  <template data-row><StatusRow /></template>
+
+  <p class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 type-label-01 text-helper">
+    {legend.map((item) => (
+      <span class="inline-flex items-center gap-1.5">
+        <span class:list={["size-3", item.fill]} />
+        {item.label}
+      </span>
+    ))}
+  </p>
+</div>
+
+<style>
+  /*
+   * Lines only between rows: the list's own edges are its fill, as a
+   * surface's are. The first row has no line above it, so it takes the
+   * line's pixel back into its padding and stays 116px.
+   */
+  [data-list] > :global(details:first-of-type) {
+    border-top-width: 0;
+  }
+
+  [data-list] > :global(details:first-of-type > summary) {
+    padding-top: 1rem;
+  }
+
+  /* Where the browser supports it, ease a row open and closed, as the answers under Questions do. */
+  @supports (interpolate-size: allow-keywords) {
+    [data-list] > :global(details) {
+      interpolate-size: allow-keywords;
+    }
+
+    [data-list] > :global(details)::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      transition:
+        block-size 150ms cubic-bezier(0.2, 0, 0.38, 0.9),
+        content-visibility 150ms allow-discrete;
+    }
+
+    [data-list] > :global(details[open])::details-content {
+      block-size: auto;
+    }
+  }
+</style>
+
+<script>
+  import { links } from "../data/site";
+  import { rowId, type Machine, type ServiceStatus } from "../data/status";
+  import {
+    countedFrom,
+    minute,
+    panel,
+    percent,
+    plural,
+    reading,
+    since,
+    states,
+    tagClass,
+    thirtyDays,
+    time,
+    utcDay,
+    utcDayInYear,
+    when,
+    worst,
+    last,
+    type Chart,
+  } from "./status-panel";
+
+  // In dev the page asks the dev server, which asks api.quack.host: the API answers only to pages on quack.host and
+  // status.quack.host.
+  const api = import.meta.env.DEV ? "/api/service-status/" : links.statusApi;
+
+  const root = document.querySelector<HTMLElement>("[data-status]")!;
+  const list = root.querySelector<HTMLElement>("[data-list]")!;
+  const pattern = root.querySelector<HTMLTemplateElement>("template[data-row]")!;
+  const summary = document.querySelector<HTMLElement>("[data-status-summary]");
+  // The answer and when the figures are from are under the page's title, above the list.
+  const checked = document.querySelector<HTMLElement>("[data-checked]")!;
+  const hetrix = `<a href="${links.statusPage}" class="link">HetrixTools' own page</a>`;
+
+  /* ------------------------------------------------------------------
+   * The rows
+   * ---------------------------------------------------------------- */
+
+  function rowFor(machine: Machine, index: number) {
+    let row = list.querySelector<HTMLDetailsElement>(`details[data-machine="${CSS.escape(machine.name)}"]`);
+    if (!row) {
+      row = (pattern.content.firstElementChild as HTMLDetailsElement).cloneNode(true) as HTMLDetailsElement;
+      row.id = rowId(machine.name);
+      row.dataset.machine = machine.name;
+      row.querySelector("[data-name]")!.textContent = machine.name;
+      if (location.hash.slice(1) === row.id) row.open = true;
+    }
+    if (list.children[index] !== row) list.insertBefore(row, list.children[index] ?? null);
+    return row;
+  }
+
+  type Day = ReturnType<typeof thirtyDays>[number];
+
+  /*
+   * Each day's fill, as the legend has it, and the step lighter it takes
+   * while pointed at. Carbon's Yellow 20 is written out: global.css has no
+   * yellow but the support colour.
+   */
+  const fill = (uptime: number | null) =>
+    uptime === null ? "bg-gray-70 data-point:bg-gray-60"
+    : uptime >= 100 ? "bg-support-success data-point:bg-green-30"
+    : uptime >= 99 ? "bg-support-warning data-point:bg-[#fddc69]"
+    : "bg-support-error data-point:bg-red-40";
+
+  /** A figure and the words after it, as "100%" and " since 29 Nov". */
+  type Figure = { value: string; words: string };
+
+  /** Writes a figure in primary text, as the charts write theirs, and its words in the line's own. */
+  function writeFigure(box: Element, figure: Figure) {
+    if (!figure.value) {
+      box.textContent = figure.words;
+      return;
+    }
+    const value = document.createElement("span");
+    value.className = "text-primary";
+    value.textContent = figure.value;
+    box.replaceChildren(value, figure.words);
+  }
+
+  /** A day as its bar reads when pointed at: its date, in UTC as the bars are, and its figure. */
+  function dayReading(entry: Day): { date: string; figure: Figure } {
+    const date =
+      entry.date.getUTCFullYear() === new Date().getUTCFullYear() ? utcDay.format(entry.date) : utcDayInYear.format(entry.date);
+    const figure =
+      entry.uptime === null ? { value: "", words: "No figures" }
+      : { value: percent(entry.uptime), words: entry.outages ? `, ${plural(entry.outages, "outage")}` : "" };
+    return { date, figure };
+  }
+
+  /** Each row's days, what its last line says when no day is pointed at, and the day that is. */
+  const strips = new WeakMap<Element, { days: Day[]; since: string; uptime: Figure; at: number | null }>();
+
+  /** Reads a day into the row's last line in place of its since and uptime, or with null puts them back. */
+  function readDay(strip: Element, index: number | null) {
+    const kept = strips.get(strip);
+    if (!kept) return;
+    const bars = strip.children;
+    if (kept.at !== null) delete (bars[kept.at] as HTMLElement).dataset.point;
+    kept.at = index;
+    const row = strip.closest("details")!;
+    const left = row.querySelector("[data-since]")!;
+    const right = row.querySelector("[data-uptime]")!;
+    if (index === null) {
+      left.textContent = kept.since;
+      writeFigure(right, kept.uptime);
+      return;
+    }
+    (bars[index] as HTMLElement).dataset.point = "";
+    const day = dayReading(kept.days[index]);
+    left.textContent = day.date;
+    writeFigure(right, day.figure);
+  }
+
+  function fillRow(row: HTMLDetailsElement, machine: Machine) {
+    const state = row.querySelector<HTMLElement>("[data-state]")!;
+    state.className = tagClass(machine.state);
+    state.textContent = states[machine.state].label;
+
+    const days = thirtyDays(machine);
+    const bars = row.querySelectorAll<HTMLElement>("[data-days] > span");
+    days.forEach((entry, index) => {
+      bars[index].className = `${fill(entry.uptime)} transition-colors duration-70 ease-productive`;
+    });
+
+    const counted = days.filter((entry) => entry.uptime !== null);
+    const groups = [
+      { count: counted.filter((entry) => entry.uptime! >= 100).length, words: "at 100%" },
+      { count: counted.filter((entry) => entry.uptime! < 100 && entry.uptime! >= 99).length, words: "at 99% or more" },
+      { count: counted.filter((entry) => entry.uptime! < 99).length, words: "at less than 99%" },
+      { count: days.length - counted.length, words: "with no figures" },
+    ].filter((group) => group.count);
+    const strip = row.querySelector<HTMLElement>("[data-days]")!;
+    strip.setAttribute("role", "img");
+    strip.setAttribute(
+      "aria-label",
+      `The last 30 days: ${groups.map((group) => `${plural(group.count, "day")} ${group.words}`).join(", ")}.`,
+    );
+
+    const from = since(machine);
+
+    // Over the last 30 days, or since the first of them HetrixTools has figures for: a new machine, or the days after
+    // HetrixTools was not checking, says from when.
+    const uptime = worst(machine.checks.map((check) => check.uptime));
+    const start = countedFrom(days);
+
+    // Drawn again with fresh figures while a day is pointed at, the line goes on reading that day.
+    strips.set(strip, {
+      days,
+      since: from ? `Since ${when(from)}` : "",
+      uptime:
+        uptime === null || !counted.length ? { value: "", words: "" }
+        : { value: percent(uptime), words: start ? ` since ${utcDay.format(start)}` : " over 30 days" },
+      at: strips.get(strip)?.at ?? null,
+    });
+    readDay(strip, strips.get(strip)!.at);
+  }
+
+  /** Charts drawn into the panels, by their figure, for the pointer to read. */
+  const charts = new WeakMap<Element, Chart>();
+
+  function fillPanel(row: HTMLDetailsElement, machine: Machine) {
+    const drawing = panel(machine);
+    const box = row.querySelector<HTMLElement>("[data-panel]")!;
+    box.innerHTML = drawing.html;
+    delete box.dataset.stale;
+    box.querySelectorAll("[data-chart]").forEach((figure, index) => charts.set(figure, drawing.charts[index]));
+  }
+
+  /* ------------------------------------------------------------------
+   * Reading a chart with the pointer: a line where it is, and the
+   * figures and time there in place of the present ones. A row's days
+   * are read the same way, each from the edge of its bar to the next, so
+   * the gaps between them read too.
+   * ---------------------------------------------------------------- */
+
+  function point(figure: Element, index: number | null) {
+    const spec = charts.get(figure);
+    if (!spec) return;
+    const cross = figure.querySelector("[data-cross]")!;
+    const values = figure.querySelectorAll("[data-value]");
+    spec.series.forEach((series, position) => {
+      const value = index === null ? last(series.values) : series.values[index];
+      values[position].textContent = reading(spec, value);
+    });
+    cross.setAttribute("visibility", index === null ? "hidden" : "visible");
+    if (index !== null) {
+      cross.setAttribute("x1", String(index));
+      cross.setAttribute("x2", String(index));
+    }
+    figure.querySelector("[data-at]")!.textContent =
+      index === null ? "Now" : time.format(new Date(spec.from + (index + 1) * spec.step));
+  }
+
+  function pointAtDay(event: PointerEvent) {
+    const strip = (event.target as Element).closest?.("[data-days]");
+    if (!strip) return false;
+    const box = strip.getBoundingClientRect();
+    const count = strip.children.length;
+    readDay(strip, Math.min(count - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * count))));
+    return true;
+  }
+
+  // On a touch screen a press reads the day under it before the finger moves.
+  list.addEventListener("pointerdown", pointAtDay);
+
+  list.addEventListener("pointermove", (event) => {
+    if (pointAtDay(event)) return;
+    const plot = (event.target as Element).closest?.("[data-plot]");
+    const figure = plot?.closest("[data-chart]");
+    const spec = figure && charts.get(figure);
+    if (!plot || !figure || !spec) return;
+    const box = plot.getBoundingClientRect();
+    const steps = spec.series[0].values.length - 1;
+    point(figure, Math.round(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * steps));
+  });
+
+  list.addEventListener(
+    "pointerleave",
+    (event) => {
+      const target = event.target as Element;
+      if (target.matches?.("[data-plot]")) point(target.closest("[data-chart]")!, null);
+      else if (target.matches?.("[data-days]")) readDay(target, null);
+    },
+    true,
+  );
+
+  /* ------------------------------------------------------------------
+   * The line under the page's title, the notice, and when the figures
+   * are from
+   * ---------------------------------------------------------------- */
+
+  function names(machines: Machine[], total: number) {
+    if (machines.length > 2) return `${machines.length} of ${total}`;
+    return machines.map((machine) => machine.name).join(" and ");
+  }
+
+  function sentence(status: ServiceStatus) {
+    const all = status.machines;
+    const down = all.filter((machine) => machine.state === "down");
+    const maintenance = all.filter((machine) => machine.state === "maintenance");
+    if (down.length) return `${names(down, all.length)} ${down.length === 1 ? "is" : "are"} down.`;
+    if (maintenance.length) {
+      return `${names(maintenance, all.length)} ${maintenance.length === 1 ? "is" : "are"} in maintenance.`;
+    }
+    if (all.length && all.every((machine) => machine.state === "up")) return "Everything is up.";
+    return "Everything that is checked is up.";
+  }
+
+  function drawNotice(status: ServiceStatus) {
+    const box = root.querySelector<HTMLElement>("[data-notice]")!;
+    const notice = status.notice;
+    box.hidden = !notice;
+    if (!notice) return;
+    box.style.borderLeftColor = { positive: "#42be65", info: "#4589ff", warning: "#f1c21b", critical: "#fa4d56" }[notice.kind];
+    box.querySelector("[data-notice-title]")!.textContent = notice.title;
+    box.querySelector("[data-notice-body]")!.textContent = notice.body;
+    box.querySelector("[data-notice-affects]")!.textContent = notice.affects.length
+      ? `About ${notice.affects.join(", ").replace(/, ([^,]*)$/, " and $1")}.`
+      : "";
+  }
+
+  /* ------------------------------------------------------------------
+   * Asking for the figures
+   * ---------------------------------------------------------------- */
+
+  let status: ServiceStatus | null = null;
+  let drawn = "";
+  let asked = 0;
+
+  function draw(failed: boolean) {
+    if (!status) {
+      if (summary) summary.textContent = "The figures did not arrive.";
+      checked.innerHTML = `${hetrix} has them too.`;
+      list.querySelectorAll<HTMLElement>("[data-panel][data-stale]").forEach((box) => {
+        box.innerHTML = `<p class="text-secondary">No figures.</p>`;
+        delete box.dataset.stale;
+      });
+      return;
+    }
+
+    const stale = !status.updated.state || Date.now() - Date.parse(status.updated.state) > 5 * minute;
+    const at = status.updated.state ? `Checked ${when(status.updated.state)}` : "Not checked yet";
+    checked.innerHTML = failed || stale ? `${at}; for anything newer, see ${hetrix}.` : `${at}.`;
+
+    const text = sentence(status);
+    if (summary && summary.textContent !== text) summary.textContent = text;
+
+    const json = JSON.stringify(status);
+    if (json === drawn) return;
+    drawn = json;
+
+    drawNotice(status);
+    const shown = new Set<Element>();
+    status.machines.forEach((machine, index) => {
+      const row = rowFor(machine, index);
+      row.hidden = false;
+      shown.add(row);
+      fillRow(row, machine);
+      fillPanel(row, machine);
+    });
+    list.querySelectorAll<HTMLElement>("details[data-machine]").forEach((row) => {
+      if (!shown.has(row)) row.hidden = true;
+    });
+  }
+
+  async function ask() {
+    asked = Date.now();
+    let failed = false;
+    try {
+      const response = await fetch(api);
+      if (!response.ok) throw new Error(`${response.status}`);
+      status = (await response.json()) as ServiceStatus;
+    } catch {
+      failed = true;
+    }
+    draw(failed);
+  }
+
+  // Again every minute while the page is in view, as often as the API fetches each state; the browser's cache asks
+  // with the last answer's ETag, so an unchanged answer costs nothing.
+  setInterval(() => {
+    if (document.visibilityState === "visible") void ask();
+  }, minute);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && Date.now() - asked > minute) void ask();
+  });
+  addEventListener("hashchange", () => {
+    let id = "";
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      return;
+    }
+    const row = document.getElementById(id);
+    if (row instanceof HTMLDetailsElement && row.dataset.machine) row.open = true;
+  });
+
+  void ask();
+</script>

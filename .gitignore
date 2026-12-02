@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.astro/
+
+# Logs
+npm-debug.log*
+
+# Editors and systems
+.idea/
+*.iml
+.vscode/
+.DS_Store

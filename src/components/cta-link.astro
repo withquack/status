@@ -1,0 +1,27 @@
+---
+// Copied from land (src/components/cta-link.astro) by land.mjs. Change it there, then run `node land.mjs`.
+/**
+ * A text link that stands on its own line. It is underlined, so it reads
+ * as a link on any background without an icon beside it. Arrows are kept
+ * for things that are pressed: buttons and cards.
+ */
+interface Props {
+  href: string;
+  /** The link sits on a filled, coloured box: draw it in white. */
+  onColor?: boolean;
+  class?: string;
+}
+
+const { href, onColor = false, class: className } = Astro.props;
+---
+
+<a
+  href={href}
+  class:list={[
+    "inline-block underline decoration-1 underline-offset-[0.2em] transition-colors duration-70 ease-productive hover:decoration-2",
+    onColor ? "text-white" : "text-link hover:text-link-hover",
+    className,
+  ]}
+>
+  <slot />
+</a>

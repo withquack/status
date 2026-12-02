@@ -1,0 +1,45 @@
+---
+// Copied from land (src/components/box.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import Art from "./art.astro";
+import type { SceneName } from "../art/scenes";
+import { tones, type Tone } from "../data/site";
+
+/**
+ * A box filled with one of the palette's tones, built like the cards of
+ * the picker above it on the home page: a picture, a title and a few
+ * lines of text. On a narrow screen the picture shrinks and moves up
+ * beside the title, which keeps the box short.
+ */
+interface Props {
+  title: string;
+  tone: Tone;
+  /** Illustration name from src/art/scenes.ts. */
+  art: SceneName;
+  /** Heading level, to keep the page outline in order. */
+  as?: "h2" | "h3" | "h4";
+  class?: string;
+}
+
+const { title, tone, art, as: Heading = "h3", class: className } = Astro.props;
+---
+
+<div
+  class:list={[
+    "grid grid-cols-[1fr_auto] content-start gap-x-4 p-4 md:flex md:flex-col lg:p-6",
+    tones[tone].box,
+    className,
+  ]}
+>
+  <div class="col-start-2 row-start-1">
+    <Art
+      name={art}
+      class="h-24 w-auto md:mx-auto md:h-auto md:w-full md:max-w-[15rem]"
+    />
+  </div>
+  <Heading class="col-start-1 row-start-1 self-end type-heading-03 md:mt-6 md:self-auto">
+    {title}
+  </Heading>
+  <div class="col-span-2 mt-2 text-pretty text-white/90">
+    <slot />
+  </div>
+</div>

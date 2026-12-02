@@ -1,0 +1,70 @@
+---
+// Copied from land (src/components/footer.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import { footerNav, goose, site } from "../data/site";
+
+// The year is rendered at build time; Alpine then keeps it current in the
+// browser by evaluating this expression.
+const year = new Date().getFullYear();
+const liveYear = "new Date().getFullYear()";
+const since = `© ${site.foundedYear}–`;
+---
+
+<footer class="bg-layer">
+  <div class="shell grid-16 gap-y-12 py-12 lg:py-16">
+    <div class="col-span-full lg:col-span-5">
+      <a href="https://quack.host/" class="inline-flex items-center gap-3 type-heading-03">
+        <img
+          src="/mascot.svg"
+          alt=""
+          width="48"
+          height="48"
+          loading="lazy"
+          class="h-12 w-12"
+        />
+        {site.name}
+      </a>
+      <p class="mt-4 max-w-[20rem] text-secondary">{site.signature}</p>
+    </div>
+
+    <nav
+      aria-label="Footer"
+      class="col-span-full grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-8 lg:col-span-11"
+    >
+      {footerNav.map((group) => (
+        <div>
+          <h2 class="type-heading-02">{group.title}</h2>
+          <ul class="mt-4 space-y-3">
+            {group.items.map((link) => (
+              <li>
+                <a
+                  href={link.href}
+                  class="text-secondary transition-colors duration-70 ease-productive hover:text-primary hover:underline"
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+
+    {/*
+      The goose's artist asked to be credited clearly, and the footer is on
+      every page, so the credit is here, beside our own name.
+    */}
+    <p class="col-span-full type-body-01 text-helper">
+      {since}
+      <span x-data x-text={liveYear}>
+        {year}
+      </span>{" "}
+      {site.name}.{" "}
+      <a
+        href="https://quack.host/credits/"
+        class="text-secondary underline decoration-1 underline-offset-[0.2em] transition-colors duration-70 ease-productive hover:text-primary"
+      >
+        Goose drawn by {goose.artist}
+      </a>.
+    </p>
+  </div>
+</footer>

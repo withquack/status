@@ -1,0 +1,23 @@
+# How long a visitor's browser may keep what it has fetched. Read by
+# Cloudflare Pages, which otherwise tells the browser to ask again for
+# every file on every page, so that fonts and pictures arrive a moment
+# after the page that uses them.
+
+# Files Astro names after their contents (fonts, styles, scripts, icons).
+# A file that changes gets a new name, so these never need asking for again.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The pictures keep their names, so they are kept for a day, and an older
+# copy may be shown while a fresh one is fetched.
+/art/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/mascot.svg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/mascot.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/mascot-min.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

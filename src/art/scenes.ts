@@ -1,0 +1,519 @@
+// Copied from design (src/art/scenes.ts) by design.mjs. Change it there, then run `node design.mjs`.
+/**
+ * Every illustration on the site, by name. Each one is a small scene put
+ * together from the kit, and is served as an image at /art/<name>.svg.
+ */
+import {
+  bubble,
+  chest,
+  container,
+  countdown,
+  flag,
+  floating,
+  flower,
+  glass,
+  goose,
+  ground,
+  house,
+  kinds,
+  longship,
+  mailbox,
+  pickaxe,
+  rack,
+  robot,
+  rocket,
+  shield,
+  sword,
+  tiles,
+  topOf,
+  treasure,
+  tree,
+} from "./kit";
+import { BLOCK, Scene, type Art, type BlockKind } from "./voxel";
+
+const lawn = (layout: string[]) =>
+  ground(layout, { g: { kind: "grass" }, d: { kind: "grassDark" } });
+
+/** A set of blocks, moved across by whole blocks. */
+const moved = (blocks: Map<string, BlockKind>, dx: number, dy: number) =>
+  new Map(
+    [...blocks].map(([key, kind]) => {
+      const [x, y, z] = key.split(",").map(Number);
+      return [`${x + dx},${y + dy},${z}`, kind] as const;
+    }),
+  );
+
+/* ------------------------------------------------------------------ */
+/* The island (home page)                                              */
+/* ------------------------------------------------------------------ */
+
+function island(): Art {
+  // Seen from above: rows run front-left, columns front-right.
+  const blocks = floating(
+    [
+      "..GGg...",
+      ".GHHgg..",
+      "gGggggg.",
+      "gggggggg",
+      "gggggggg",
+      ".gwwggg.",
+      ".gwwgg..",
+      "..ggg...",
+    ],
+    4,
+  );
+  // A tree at the back.
+  tree(blocks, [5, 1, 0]);
+
+  const scene = new Scene().blocks(blocks);
+  const lawnTop = topOf(0);
+  flower(scene, [22, 13, lawnTop], "pink");
+  flower(scene, [26, 18, lawnTop], "purple");
+  flower(scene, [25, 22, lawnTop], "yellow");
+  flower(scene, [18, 26, lawnTop], "pink");
+  flower(scene, [1, 14, lawnTop], "yellow");
+  flower(scene, [6, 18, lawnTop], "purple");
+  // The goose, in front of the hill, looking into the pond.
+  goose(scene, [10, 9, lawnTop]);
+  return scene.render();
+}
+
+/* ------------------------------------------------------------------ */
+/* Why QuackHost                                                       */
+/* ------------------------------------------------------------------ */
+
+/** The machine room: three racks, lights on, and the goose who minds them. */
+function hardware(): Scene {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(scene, ["fffff", "fffff", "fffff", "fffff"], kinds.concrete, floor);
+  rack(scene, [0.5, 0.5, floor], 5);
+  rack(scene, [7, 0.5, floor], 4);
+  rack(scene, [13.5, 0.5, floor], 5);
+  goose(scene, [8, 5.2, floor], { wears: "hardHat" });
+  return scene;
+}
+
+/** A wall with battlements, a shield hung on it and a guard on top. */
+function protection(): Scene {
+  const blocks = ground(["ssssss", "gggggg"], {
+    s: { kind: "stone", height: 2, below: "stone" },
+    g: { kind: "grass" },
+  });
+  // Battlements at both ends.
+  blocks.set("0,0,3", kinds.stone);
+  blocks.set("5,0,3", kinds.stone);
+
+  const scene = new Scene().blocks(blocks);
+  shield(scene, [3, 4, 5.6]);
+  goose(scene, [7, 0, topOf(2)], { facing: "right", wears: "guard" });
+  return scene;
+}
+
+/** Stairs to climb as a community grows, with a flag at the top. */
+function scaling(): Scene {
+  const blocks = ground(["aabbccdd", "aabbccdd"], {
+    a: { kind: "grass" },
+    b: { kind: "grass", height: 1 },
+    c: { kind: "grass", height: 2 },
+    d: { kind: "grass", height: 3 },
+  });
+  const scene = new Scene().blocks(blocks);
+  flag(scene, [28.5, 1.5, topOf(3)]);
+  goose(scene, [8.6, 2, topOf(1)], { facing: "right" });
+  return scene;
+}
+
+/** What you pay for, in a glass case: nothing hidden. */
+function clarity(): Scene {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(
+    scene,
+    ["ccc", "ccc", "ccc", "ccc", "ccc", "ccc"],
+    kinds.concrete,
+    floor,
+  );
+  goose(scene, [4, 0.5, floor]);
+  // The case stands on a plinth, in front of the goose.
+  scene.box([2, 14, floor], [8, 8, 3], kinds.stone, { outlined: true });
+  glass(scene, [2.5, 14.5, floor + 3], 7);
+  return scene;
+}
+
+/** The chest has an island of its own, well away from the servers. */
+function backups(): Scene {
+  const servers = moved(floating(["gg", "gg"], 1, 0), 0, 3);
+  const elsewhere = moved(floating(["gg", "gg", "gg"], 1, 0), 3, 0);
+  const scene = new Scene().blocks(elsewhere);
+  goose(scene, [12.5, 0.3, topOf()]);
+  chest(scene, [14, 7.8, topOf()]);
+  scene.blocks(servers);
+  rack(scene, [1, 13.5, topOf()], 3);
+  return scene;
+}
+
+/** A house with a mailbox: an address of your own. */
+function address(): Scene {
+  const scene = new Scene().blocks(lawn(["gdggd", "ggdgg", "dgggd", "ggdgg"]));
+  const top = topOf();
+  house(scene, [1, 1, top]);
+  flower(scene, [1.5, 12.5, top], "yellow");
+  flower(scene, [17.5, 2, top], "pink");
+  mailbox(scene, [4.5, 11.5, top]);
+  goose(scene, [14.5, 4.5, top]);
+  return scene;
+}
+
+/* ------------------------------------------------------------------ */
+/* The closing call: launch in two minutes                             */
+/* ------------------------------------------------------------------ */
+
+function launch(): Art {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(
+    scene,
+    ["ppppp", "ppppp", "ppppp", "ppppp", "ppppp"],
+    kinds.concrete,
+    floor,
+  );
+  // Hazard stripes along the two near edges of the pad.
+  for (let stripe = 0; stripe < 10; stripe += 2) {
+    scene.patchTop([stripe * 2 + 0.5, 19, floor], 1.5, 0.7, "#f1c21b");
+    scene.patchTop([19, stripe * 2 + 0.5, floor], 0.7, 1.5, "#f1c21b");
+  }
+  rocket(scene, [2.5, 3, floor]);
+  countdown(scene, [10.5, 2.5, floor], "2:00");
+  goose(scene, [13, 6.5, floor], { wears: "headset" });
+  return scene.render();
+}
+
+/* ------------------------------------------------------------------ */
+/* What you can host                                                   */
+/* ------------------------------------------------------------------ */
+
+/** A piece of overworld: a tree, a lawn, and something to dig with. */
+function java(): Scene {
+  const blocks = floating([".ggg.", "ggggg", "ggggg", ".gggg", "..gg."], 2, 0);
+  tree(blocks, [1, 0, 0], 2, false);
+
+  const scene = new Scene().blocks(blocks);
+  const top = topOf();
+  flower(scene, [5, 13, top], "pink");
+  flower(scene, [16.5, 5.5, top], "purple");
+  flower(scene, [9, 17.5, top], "yellow");
+  goose(scene, [10.5, 5, top]);
+  pickaxe(scene, [18, 12, top]);
+  return scene;
+}
+
+/**
+ * Bedrock is the floor of the world, and the edition that friends on
+ * different devices share: two geese meet on it, bill to bill.
+ */
+function bedrock(): Scene {
+  const blocks = ground(["...bb", "...bb", "...bb", "bbbbb", "bbbbb"], {
+    b: { kind: "bedrock" },
+  });
+  // Rock at the far end of the right arm. The left arm mirrors it: x and
+  // y change places.
+  for (const [x, y, height] of [
+    [3, 0, 3],
+    [4, 0, 2],
+  ]) {
+    for (let z = 1; z <= height; z++) {
+      blocks.set(`${x},${y},${z}`, kinds.deepStone);
+      blocks.set(`${y},${x},${z}`, kinds.deepStone);
+    }
+  }
+  const scene = new Scene().blocks(blocks);
+
+  // Diamonds in the rock: which face of which block, and where on it.
+  type Face = "top" | "left" | "right";
+  const diamond = (face: Face, [x, y, z]: number[], [a, b]: number[]) => {
+    const [ux, uy, uz] = [x * BLOCK, y * BLOCK, z * BLOCK];
+    if (face === "top")
+      scene.patchTop([ux + a, uy + b, uz + BLOCK], 1, 1, "#bae6ff");
+    if (face === "left")
+      scene.patchLeft([ux + a, uy + BLOCK, uz + b], 1, 1, "#82cfff");
+    if (face === "right")
+      scene.patchRight([ux + BLOCK, uy + a, uz + b], 1, 1, "#33b1ff");
+  };
+  const diamonds: [Face, number[], number[]][] = [
+    ["top", [3, 0, 3], [1.2, 1.4]],
+    ["left", [3, 0, 3], [0.8, 1.8]],
+    ["left", [3, 0, 2], [2.2, 0.9]],
+    ["left", [3, 0, 1], [0.7, 2.3]],
+    ["right", [3, 0, 3], [1.6, 1.2]],
+    ["top", [4, 0, 2], [1.8, 1.6]],
+    ["left", [4, 0, 2], [1.4, 1.3]],
+    ["left", [4, 0, 1], [2.3, 2.1]],
+    ["right", [4, 0, 2], [0.8, 2]],
+    ["right", [4, 0, 1], [2.2, 0.9]],
+  ];
+  for (const [face, [x, y, z], [a, b]] of diamonds) {
+    diamond(face, [x, y, z], [a, b]);
+    if (face === "top") diamond("top", [y, x, z], [b, a]);
+    else diamond(face === "left" ? "right" : "left", [y, x, z], [a, b]);
+  }
+
+  // Flecks in the floor and down its sides.
+  const top = topOf();
+  for (const [x, y] of [
+    [18.6, 6],
+    [12.6, 9],
+    [18, 17.6],
+    [13.4, 18.4],
+    [9, 12.6],
+    [6, 18.6],
+  ]) {
+    scene.patchTop([x, y, top], 1, 1, "#8d8d8d");
+  }
+  for (const [along, z] of [
+    [1.5, 1],
+    [6, 2.4],
+    [10.5, 0.8],
+    [14, 2.2],
+    [17.5, 1.2],
+  ]) {
+    scene.patchLeft([along, 20, z], 1, 0.8, "#6f6f6f");
+    scene.patchRight([20, along, z + 0.4], 1, 0.8, "#525252");
+  }
+
+  goose(scene, [14, 4, top], { wears: "headset" });
+  goose(scene, [4, 14, top], { facing: "right" });
+  return scene;
+}
+
+/**
+ * Terraria is played side-on, so its world is a block cut open: grass on
+ * top, ore and a buried chest below, lava at the bottom.
+ */
+function terraria(): Scene {
+  // One string per layer, top first, running along x. The block is two
+  // deep; "o" is a cave, hollowed out of the front half only.
+  const layers = ["ggg...", "dddggg", "soyddp", "DDcDLL"];
+  const legend: Record<string, BlockKind> = {
+    g: kinds.grass,
+    d: kinds.dirt,
+    s: kinds.stone,
+    D: kinds.deepStone,
+    o: kinds.bedrock,
+    y: kinds.gold,
+    p: kinds.amethyst,
+    c: kinds.crystal,
+    L: kinds.lava,
+  };
+  const cave = { x: 1, z: 1 };
+
+  // Whatever lies behind or under the cave is drawn first, then what is
+  // inside it, then everything else.
+  const before = new Map<string, BlockKind>();
+  const after = new Map<string, BlockKind>();
+  layers.forEach((layer, index) => {
+    const z = layers.length - 1 - index;
+    [...layer].forEach((cell, x) => {
+      if (cell === ".") return;
+      const group = x <= cave.x && z <= cave.z ? before : after;
+      group.set(`${x},0,${z}`, legend[cell]);
+      if (cell !== "o") group.set(`${x},1,${z}`, legend[cell]);
+    });
+  });
+
+  const scene = new Scene().blocks(before);
+  const [cx, cz] = [cave.x * BLOCK, cave.z * BLOCK];
+  scene
+    .patchLeft([cx, BLOCK, cz], BLOCK, BLOCK, "#000000", 0.45) // in shadow
+    .patchRight([cx, BLOCK, cz], BLOCK, BLOCK, "#000000", 0.5)
+    .patchTop([cx, BLOCK, cz], BLOCK, BLOCK, "#000000", 0.4);
+  treasure(scene, [cx + 0.9, BLOCK + 1.3, cz]);
+  scene.blocks(after);
+
+  flower(scene, [1.5, 5.5, topOf(3)], "pink");
+  sword(scene, [6, 3.5, topOf(3)]);
+  goose(scene, [12.5, 2, topOf(2)], { facing: "right" });
+  return scene;
+}
+
+/**
+ * Hytale is the adventure: a gateway of old stone with something bright in
+ * it, a sword left standing in the courtyard, and a goose in a steel cap
+ * about to go through.
+ */
+function hytale(): Scene {
+  const blocks = ground(["sssss", "sssss", "gssss", "ssssg", "sgsss"], {
+    s: { kind: "stone" },
+    g: { kind: "grass" },
+  });
+  // The gateway stands along the back edge: two pillars, a lintel across
+  // them, and the way through, which glows.
+  for (let z = 1; z <= 3; z++) {
+    blocks.set(`1,0,${z}`, kinds.deepStone);
+    blocks.set(`4,0,${z}`, kinds.deepStone);
+  }
+  for (const x of [2, 3]) {
+    blocks.set(`${x},0,3`, kinds.deepStone);
+    blocks.set(`${x},0,1`, kinds.crystal);
+    blocks.set(`${x},0,2`, kinds.crystal);
+  }
+
+  const scene = new Scene().blocks(blocks);
+  const top = topOf();
+  // The way through is one sheet of light, brightest in the middle, and
+  // it falls on the courtyard in front.
+  scene
+    .patchLeft([8, 4, top], 8, 8, "#08bdba")
+    .patchLeft([9.5, 4, top + 1.5], 5, 5, "#3ddbd9")
+    .patchLeft([11, 4, top + 3], 2, 2, "#d9fbfb")
+    .patchTop([8, 4, top], 8, 3, "#3ddbd9", 0.3);
+  treasure(scene, [16.6, 5.2, top]);
+  goose(scene, [1.5, 5.5, top], { wears: "guard" });
+  sword(scene, [15, 14, top]);
+  return scene;
+}
+
+/** A longship at sea, with a goose in a horned helmet at the bow. */
+function valheim(): Scene {
+  const sea = ground(["ww.", "www", "www", "www", "www", ".ww"], {
+    w: { kind: "water" },
+  });
+  const scene = new Scene().blocks(sea);
+  // Light on the water.
+  const top = topOf();
+  for (const [x, y, length] of [
+    [0.8, 6.5, 1.6],
+    [1.4, 15, 1.2],
+    [10, 3, 1.4],
+    [10.4, 11.5, 1],
+    [6.5, 22.6, 1.8],
+  ]) {
+    scene.patchTop([x, y, top], length, 0.6, "#a6c8ff", 0.7);
+  }
+  longship(scene, [3, 2, top], {
+    crew: (deck) => goose(scene, deck, { wears: "helmet" }),
+  });
+  return scene;
+}
+
+/** A goose gives the order and a bot answers. */
+function bots(): Scene {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(scene, ["ppppp", "ppppp", "ppppp"], kinds.amethyst, floor);
+  goose(scene, [14.5, 0.5, floor], { wears: "headset" });
+  bubble(scene, [13.4, 7.5, floor + 13.3], {
+    says: "!",
+    size: [5.6, 5],
+    tail: 2.4,
+    shade: { top: "#ffd6e8", left: "#ff7eb6", right: "#ee5396" },
+  });
+  robot(scene, [2, 7, floor]);
+  bubble(scene, [0.6, 9, floor + 16.5], { tail: 3.7 });
+  return scene;
+}
+
+/** A stack of containers on the quay, and the goose in charge of it. */
+function containers(): Scene {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(scene, ["ccccc", "ccccc", "ccccc"], kinds.concrete, floor);
+  container(scene, [2, 1, floor], { paint: "teal" });
+  container(scene, [7.5, 1, floor], { paint: "blue" });
+  container(scene, [4.75, 1, floor + 5], { paint: "orange" });
+  container(scene, [13, 1, floor], { paint: "teal" });
+  goose(scene, [13.5, 0.5, floor + 5], { wears: "hardHat" });
+  return scene;
+}
+
+/* ------------------------------------------------------------------ */
+/* QuackPlane                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * GooseQuack in a headset beside a rack of servers on its own island,
+ * running its server. QuackPlane's login page shows it unframed (see
+ * livery.ts), and QuackVault's tile for QuackPlane's guides framed.
+ */
+export function plane(): Scene {
+  const scene = new Scene().blocks(
+    floating(["..ggg.", ".ggggg", "gggggg", "gggggg", ".gggg.", "..gg.."], 3),
+  );
+  rack(scene, [9, 1.5, topOf()], 3);
+  goose(scene, [1.5, 9, topOf()], { facing: "right", wears: "headset" });
+  return scene;
+}
+
+/**
+ * Pictures that are shown side by side share one frame, so they come out
+ * at the same scale and stand on the same line.
+ */
+function framed<Name extends string>(
+  builders: Record<Name, () => Scene>,
+  align?: "centre" | "left" | "right",
+): Record<Name, () => Art> {
+  const names = Object.keys(builders) as Name[];
+  const built = names.map((name) => builders[name]());
+  const frame = {
+    width: Math.max(...built.map((scene) => scene.size().width)),
+    height: Math.max(...built.map((scene) => scene.size().height)),
+  };
+  return Object.fromEntries(
+    names.map((name, index) => [
+      name,
+      () => built[index].render(4, frame, align),
+    ]),
+  ) as Record<Name, () => Art>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Elsewhere                                                           */
+/* ------------------------------------------------------------------ */
+
+/** A goose on a stack of blocks: the taller the stack, the bigger the server. */
+const stack = (height: number) => (): Art => {
+  const blocks = ground(["g", "d", "g"], {
+    g: { kind: "grass", height: height - 1 },
+    d: { kind: "grassDark", height: height - 1 },
+  });
+  const scene = new Scene().blocks(blocks);
+  goose(scene, [0, 1.5, topOf(height - 1)]);
+  return scene.render();
+};
+
+/** The 404 page: one goose, one strip of grass, nothing else in sight. */
+function lost(): Art {
+  const scene = new Scene().blocks(lawn(["g", "d", "g"]));
+  goose(scene, [0, 1.5, topOf()]);
+  return scene.render();
+}
+
+export const scenes = {
+  island,
+  launch,
+  // The card pictures share one frame, so the two grids of cards on the
+  // home page, and QuackVault's tiles, are drawn at one scale.
+  ...framed({
+    plane,
+    java,
+    bedrock,
+    hytale,
+    terraria,
+    valheim,
+    bots,
+    containers,
+    hardware,
+    protection,
+    scaling,
+    clarity,
+    backups,
+    address,
+  }),
+  stack1: stack(1),
+  stack2: stack(2),
+  stack3: stack(3),
+  stack4: stack(4),
+  lost,
+} satisfies Record<string, () => Art>;
+
+export type SceneName = keyof typeof scenes;

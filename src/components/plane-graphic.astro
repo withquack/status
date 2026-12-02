@@ -1,0 +1,26 @@
+---
+// Copied from land (src/components/plane-graphic.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import PlaneApp from "./plane/plane-app.astro";
+import type { PlaneFeature } from "../data/plane";
+import type { Tone } from "../data/site";
+
+/**
+ * A picture of one QuackPlane feature: a close-up of that feature's own
+ * screen, in a 16:10 box filled with a colour. It is not drawn
+ * separately. It is the same drawing as the full application in
+ * plane/plane-app.astro, cut down, so the two always match.
+ *
+ * It scales like an image and is hidden from screen readers, since the
+ * text beside it says the same thing.
+ */
+interface Props {
+  kind: PlaneFeature["id"];
+  tone: Tone;
+  /** The console of a server that has crashed, not one that is running. */
+  crashed?: boolean;
+}
+
+const { kind, tone, crashed } = Astro.props;
+---
+
+<PlaneApp screen={kind} tone={tone} crashed={crashed} crop />

@@ -1,0 +1,30 @@
+---
+// Copied from land (src/components/lead.astro) by land.mjs. Change it there, then run `node land.mjs`.
+/**
+ * The top of a page: its name as the title, right under the navigation,
+ * with an optional line of supporting text. The "actions" slot holds
+ * buttons under the text.
+ */
+interface Props {
+  title: string;
+  lead?: string;
+}
+
+const { title, lead } = Astro.props;
+---
+
+<section>
+  <div class="shell page-top pb-4">
+    <h1 class="text-balance type-display-01">{title}</h1>
+    {lead && (
+      <p class="mt-6 max-w-[44rem] text-pretty type-heading-03 text-secondary">
+        {lead}
+      </p>
+    )}
+    {Astro.slots.has("actions") && (
+      <div class="mt-10 flex flex-col gap-4 md:flex-row">
+        <slot name="actions" />
+      </div>
+    )}
+  </div>
+</section>

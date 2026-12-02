@@ -1,0 +1,55 @@
+---
+// Copied from land (src/components/goose-avatar.astro) by land.mjs. Change it there, then run `node land.mjs`.
+/**
+ * The account button's picture: GooseQuack built from blocks on a blue tile,
+ * drawn like the avatar tiles in QuackPlane. It stands where a person's
+ * head and shoulders would in an ordinary account icon.
+ *
+ * The bill opens while the button is pointed at, focused or has its menu
+ * open, so the picture also shows the button's state. The parent needs the
+ * class "group" for that.
+ */
+interface Props {
+  /** Rendered size in pixels. The drawing is a 16 by 16 grid. */
+  size?: number;
+  class?: string;
+}
+
+const { size = 32, class: className } = Astro.props;
+---
+
+<svg
+  viewBox="0 0 16 16"
+  width={size}
+  height={size}
+  shape-rendering="crispEdges"
+  aria-hidden="true"
+  class:list={["goose shrink-0", className]}
+>
+  <rect width="16" height="16" fill="#0f62fe"></rect>
+  <path
+    fill="#fff"
+    d="M5 2h4v1H5zM4 3h6v3H4zM5 6h4v1H5zM5 7h3v3H5zM4 10h6v1H4zM3 11h8v1H3zM2 12h10v4H2z"
+  ></path>
+  <rect x="8" y="4" width="1" height="1" fill="#161616"></rect>
+  <rect class="upper" x="10" y="4" width="3" height="1" fill="#ff9c20"></rect>
+  <rect x="10" y="5" width="2" height="1" fill="#ff9c20"></rect>
+</svg>
+
+<style>
+  .upper {
+    transition: transform 70ms cubic-bezier(0.2, 0, 0.38, 0.9);
+  }
+
+  :global(.group:hover) .upper,
+  :global(.group:focus-visible) .upper,
+  :global(.group[aria-expanded="true"]) .upper {
+    transform: translateY(-1px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .upper {
+      transition: none;
+    }
+  }
+</style>

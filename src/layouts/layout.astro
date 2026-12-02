@@ -1,0 +1,97 @@
+---
+import Navbar from "../components/navbar.astro";
+import Footer from "../components/footer.astro";
+import "@fontsource/ibm-plex-sans/300.css";
+import "@fontsource/ibm-plex-sans/400.css";
+import "@fontsource/ibm-plex-sans/600.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "../styles/global.css";
+// The two weights used above the fold, preloaded to avoid a flash of
+// fallback type.
+import plexLight from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-300-normal.woff2?url";
+import plexRegular from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
+import { site } from "../data/site";
+
+/**
+ * land's layout (src/layouts/layout.astro there), with the navbar and
+ * footer copied from land, so the page reads as it does on quack.host. Two
+ * things differ. The page is Service Status, which is at home on
+ * quack.host, so search engines are pointed there. And this site has no
+ * sitemap: its one page is listed in quack.host's.
+ */
+interface Props {
+  /** Page name. The browser title becomes "QuackHost / {title}". */
+  title: string;
+  /** Summary for search engines and link previews. */
+  description: string;
+  /** Keep the page out of search results. */
+  noindex?: boolean;
+}
+
+const { title, description, noindex = false } = Astro.props;
+
+const pageTitle = `${site.name} / ${title}`;
+const canonical = new URL("/service-status/", site.url);
+const socialCard = new URL("/social-card.png", Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <script is:inline>
+      document.documentElement.classList.add("js");
+    </script>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#161616" />
+    <link rel="icon" type="image/png" href="/mascot-min.png" />
+    <link rel="icon" type="image/svg+xml" href="/mascot.svg" />
+    <link rel="apple-touch-icon" href="/mascot.png" />
+
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href={plexLight}
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href={plexRegular}
+      crossorigin
+    />
+
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    {!noindex && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={socialCard} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    {/* For a page that must set something up before it is first drawn. */}
+    <slot name="head" />
+  </head>
+  <body class="flex min-h-dvh flex-col">
+    <a
+      href="#main"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[60] focus:bg-layer focus:px-4 focus:py-3 focus:text-primary"
+    >
+      Skip to main content
+    </a>
+    <Navbar />
+    <main id="main" class="flex-1">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>

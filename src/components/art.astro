@@ -1,0 +1,36 @@
+---
+// Copied from land (src/components/art.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import { scenes, type SceneName } from "../art/scenes";
+
+/**
+ * One of the site's own illustrations (see src/art/scenes.ts), as an
+ * image. Pass `alt` only when the picture says something the text beside
+ * it does not; otherwise it is treated as decoration.
+ */
+interface Props {
+  name: SceneName;
+  /** Rendered width in pixels. The height follows the drawing. */
+  width?: number;
+  alt?: string;
+  /** Load straight away; use for images visible when the page opens. */
+  eager?: boolean;
+  class?: string;
+}
+
+const { name, width, alt = "", eager = false, class: className } = Astro.props;
+const art = scenes[name]();
+// Whole numbers: the attributes only take integers.
+const scale = (width ?? art.width) / art.width;
+const renderedWidth = Math.round(art.width * scale);
+const renderedHeight = Math.round(art.height * scale);
+---
+
+<img
+  src={`/art/${name}.svg`}
+  alt={alt}
+  width={renderedWidth}
+  height={renderedHeight}
+  loading={eager ? "eager" : "lazy"}
+  decoding="async"
+  class={className}
+/>

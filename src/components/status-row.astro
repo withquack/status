@@ -1,0 +1,120 @@
+---
+// Copied from land (src/components/status-row.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import Icon from "./icon.astro";
+import { panel } from "./status-panel";
+import { rowId, type Machine } from "../data/status";
+
+/**
+ * One machine on Service Status, drawn before its figures arrive: its name,
+ * and a box of fixed size for each figure, which status-list.astro fills
+ * in. Without a machine it is the pattern for one the site was built
+ * without, inside a <template>.
+ *
+ * The row is 116px tall closed, its hairline included: 15 + 24 + 8 + 24 +
+ * 8 + 20 + 16, plus the line, so the rows under it stay on whole pixels.
+ *
+ * Its last line says, on the left, since when it is down, or back up after
+ * an outage, and on the right its uptime. Pointing at a day's bar reads
+ * that day in the same two places, its date and its figure, as pointing at
+ * a chart reads the chart, and lights the bar one step.
+ *
+ * Its panel, what it shows opened, is drawn from the figures the API had
+ * when the site was built, and kept out of sight (data-stale) until the
+ * page has fresh ones: an old figure is never shown, but a row opened from
+ * the address, as /service-status/#teal, already has its size in the
+ * first frame, and nothing under it moves when the figures arrive.
+ */
+interface Props {
+  machine?: Machine;
+}
+
+const { machine } = Astro.props;
+const name = machine?.name ?? "";
+
+// Figures in a shape this page does not know, as from an API older or newer than it, leave the panel empty for the
+// page to draw: the site still builds.
+let drawn = "";
+try {
+  drawn = machine ? panel(machine).html : "";
+} catch {
+  drawn = "";
+}
+---
+
+<details
+  id={name ? rowId(name) : undefined}
+  data-machine={name}
+  class="group border-t border-subtle bg-layer"
+>
+  <summary class="block cursor-pointer list-none px-4 pb-4 pt-[calc(1rem-1px)] transition-colors duration-70 ease-productive hover:bg-layer-hover focus-inset [&::-webkit-details-marker]:hidden">
+    <span data-lines class="block">
+    <span class="flex h-6 items-center gap-3">
+      <span data-name class="min-w-0 flex-1 truncate type-heading-02">
+        {name}
+      </span>
+      <span data-state class="invisible h-6"></span>
+      <Icon
+        name="chevron--down"
+        size={20}
+        class="transition-transform duration-110 ease-productive group-open:rotate-180"
+      />
+    </span>
+    <span
+      data-days
+      class="mt-2 grid h-6 touch-pan-y grid-cols-[repeat(30,minmax(0,1fr))]"
+    >
+      {Array.from({ length: 30 }, () => <span class="bg-gray-70" />)}
+    </span>
+    <span class="mt-2 flex h-5 justify-between gap-4 type-body-01 text-secondary">
+      <span data-since class="truncate"></span>
+      <span data-uptime class="shrink-0"></span>
+    </span>
+    </span>
+  </summary>
+  <div
+    data-panel
+    data-stale
+    class="px-4 pb-8 pt-2 data-stale:invisible"
+    set:html={drawn}
+  />
+</details>
+
+<style>
+  /*
+   * The day bars, each the same number of screen pixels wide with the same
+   * gap between: 30 bars in a width that is not a multiple of 30 come out
+   * a pixel wider or narrower here and there, and a 2px gap is 2.5 screen
+   * pixels on a display scaled to 125%. So the gap is 2px rounded to whole
+   * screen pixels (--dp, one of them, is set by status-list.astro), a bar
+   * is the room left rounded down to whole screen pixels, and the row's
+   * lines take the width of the 30 of them, which is at most 30 screen
+   * pixels short of the row's, so its name, state and figures still end
+   * where the bars do. The panel takes the same width, so its tables and
+   * charts end there too: it is as wide as the row, less its padding of 1rem
+   * a side, which it adds back.
+   */
+  [data-days] {
+    column-gap: 2px;
+  }
+
+  @supports (width: round(down, 1px, 1px)) {
+    [data-lines],
+    [data-panel] {
+      --gap: max(var(--dp, 1px), round(nearest, 2px, var(--dp, 1px)));
+    }
+
+    [data-lines] {
+      --bar: round(down, calc((100% - 29 * var(--gap)) / 30), var(--dp, 1px));
+      width: calc(30 * var(--bar) + 29 * var(--gap));
+    }
+
+    [data-panel] {
+      --bar: round(down, calc((100% - 2rem - 29 * var(--gap)) / 30), var(--dp, 1px));
+      width: calc(30 * var(--bar) + 29 * var(--gap) + 2rem);
+    }
+
+    [data-days] {
+      column-gap: var(--gap);
+    }
+  }
+</style>

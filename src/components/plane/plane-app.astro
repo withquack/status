@@ -1,0 +1,2085 @@
+---
+// Copied from land (src/components/plane/plane-app.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import { planeFeatures } from "../../data/plane";
+import { tones, type Tone } from "../../data/site";
+import {
+  backups,
+  chosenBackup,
+  chosenPerson,
+  command,
+  crash,
+  files,
+  folder,
+  gauges,
+  nextBackup,
+  openFile,
+  permissions,
+  planeHost,
+  properties,
+  schedule,
+  server,
+  staff,
+  startup,
+} from "./sample";
+
+/**
+ * QuackPlane itself, drawn in HTML: the whole application with its four
+ * screens, in a browser window on a field of colour. Every picture of
+ * QuackPlane on the site is this one drawing, so they cannot disagree.
+ * It is hidden from screen readers; the text that goes with it says what
+ * it shows.
+ *
+ * It redraws itself to suit the room it is given, the way the real thing
+ * does: a side menu when wide, the menu along the top when narrower, and
+ * a phone with the menu along the bottom when narrow. `as` fixes that
+ * choice whatever the room, for a picture of one particular device.
+ *
+ * It is a still picture: it shows one screen and nothing in it is
+ * pressed.
+ *
+ * With `crop` it is a close-up for a small picture of one feature: a
+ * 16:10 box holding only that screen's own panels, lifted out of the
+ * window and laid over each other. The browser and the menu are left
+ * out. A very small box gets the phone's version of the panels.
+ */
+type Screen = (typeof planeFeatures)[number]["id"];
+
+interface Props {
+  /** The screen shown. */
+  screen?: Screen;
+  /** A close-up of the screen in a 16:10 box. */
+  crop?: boolean;
+  /** Draw it as on this device, however much room there is. */
+  as?: "laptop" | "tablet" | "phone";
+  /** The colour behind the picture. */
+  tone?: Tone;
+  /**
+   * Show the server stopped after a failed start: the log ends in the
+   * error, the state says so, and Start is the button to press.
+   */
+  crashed?: boolean;
+  class?: string;
+}
+
+const {
+  screen = "console",
+  crop = false,
+  as: device,
+  tone = "cyan",
+  crashed = false,
+  class: className,
+} = Astro.props;
+
+// The name each screen has in the menu.
+const names: Record<Screen, string> = {
+  console: "Console",
+  files: "Files",
+  backups: "Backups",
+  staff: "Staff",
+};
+const screens = planeFeatures.map((feature) => feature.id);
+const shown = (candidate: Screen) => candidate === screen;
+
+// A setting is "key=value": the two halves get different colours.
+const settings = properties.map((line) => {
+  const at = line.indexOf("=");
+  return { key: line.slice(0, at), value: line.slice(at + 1) };
+});
+
+// Where there is little room a list keeps its first few rows; the rest
+// are marked so they can be left out.
+const rest = (index: number, room: number) => index >= room && "rest";
+
+---
+
+<div
+  class:list={[
+    "plane",
+    "still",
+    `k-${screen}`,
+    crashed && "crashed",
+    crop && "crop",
+    device && `as-${device}`,
+    className,
+  ]}
+>
+  <div aria-hidden="true" class:list={["stage", tones[tone].box]}>
+    <div class="frame">
+      <div class="canvas">
+        <div class="win">
+          <div class="bar">
+            <span class="url">
+              <svg viewBox="0 0 16 16">
+                <path d="M12 7h-1V4.5a3 3 0 0 0-6 0V7H4a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1ZM6 4.5a2 2 0 0 1 4 0V7H6Z" />
+              </svg>
+              <span>{planeHost}</span>
+            </span>
+          </div>
+
+          <div class="app">
+            <div class="rail">
+              <div class="brand">
+                <img src="/mascot.svg" alt="" />
+                <span>QuackPlane</span>
+              </div>
+              <div class="navs">
+                {screens.map((candidate) => (
+                  <span
+                    class:list={[
+                      "nav",
+                      `nav-${candidate}`,
+                      candidate === screen && "current",
+                    ]}
+                  >
+                    {names[candidate]}
+                  </span>
+                ))}
+              </div>
+              <div class="user">
+                <span class="avatar" style={`background:${staff[0].tint}`} />
+                <span>{staff[0].name}</span>
+              </div>
+            </div>
+
+            <div class="main">
+              <div class="head">
+                <div class="who">
+                  <div class="name">
+                    <span>{server.name}</span>
+                    <span class="state">{crashed ? "Crashed" : "Running"}</span>
+                  </div>
+                  <div class="meta">
+                    <span class="mono">{server.address}</span>
+                    <span>{crashed ? "Stopped 02:08" : `Uptime ${server.uptime}`}</span>
+                  </div>
+                </div>
+                <div class="power">
+                  <span class="off">Start</span>
+                  <span class="restart">Restart</span>
+                  <span class="stop">Stop</span>
+                </div>
+              </div>
+
+              <div class="screens">
+                {shown("console") && (
+                  <div class="screen s-console">
+                    <div class="gauges">
+                      {gauges.map((gauge) => (
+                        <div
+                          class:list={[
+                            "gauge",
+                            gauge.series && "lined",
+                            gauge.flows && "net",
+                          ]}
+                        >
+                          <span class="label">
+                            {gauge.label}
+                            {gauge.flows &&
+                              ` ${gauge.flows.map((flow) => flow.name.toLowerCase()).join(" / ")}`}
+                          </span>
+                          {gauge.flows ? (
+                            <span class="value key">
+                              {gauge.flows.map((flow) => (
+                                <span>
+                                  <i style={`background:${flow.color}`} />
+                                  <span>{flow.value}</span>
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span class="value">{gauge.value}</span>
+                          )}
+                          {gauge.series && (
+                            <svg
+                              class="line"
+                              viewBox="0 0 100 40"
+                              preserveAspectRatio="none"
+                            >
+                              <line x1="0" x2="100" y1="40" y2="40" />
+                              {gauge.series.map((series) => (
+                                <>
+                                  {series.filled && (
+                                    <polygon
+                                      points={`0,40 ${series.points} 100,40`}
+                                      fill={series.color}
+                                    />
+                                  )}
+                                  <polyline
+                                    points={series.points}
+                                    stroke={series.color}
+                                  />
+                                </>
+                              ))}
+                            </svg>
+                          )}
+                          {gauge.fill !== undefined && (
+                            <span class="meter">
+                              <span style={`width:${gauge.fill}%`} />
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div class="console">
+                      <div class="log mono">
+                        {(crashed ? crash : startup).map((line, index) => (
+                          <p
+                            class:list={[
+                              index < 3 && "rest",
+                              line.includes("ERROR]") && "error",
+                            ]}
+                          >
+                            {line}
+                          </p>
+                        ))}
+                      </div>
+                      <div class="prompt mono">
+                        <span>»</span>
+                        <span>{crashed ? "" : command}</span>
+                        <span class="caret" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {shown("files") && (
+                  <div class="screen s-files">
+                    <div class="panel list">
+                      <div class="panel-head">
+                        <span class="mono">{folder}</span>
+                        <span class="count">{files.length} items</span>
+                      </div>
+                      <div class="drop">Drop files here to upload</div>
+                      <div class="th">
+                        <span>Name</span>
+                        <span class="c-size">Size</span>
+                        <span class="c-when">Modified</span>
+                      </div>
+                      {files.map((file, index) => (
+                        <div
+                          class:list={[
+                            "row",
+                            file.name === openFile && "sel",
+                            rest(index, 5),
+                          ]}
+                        >
+                          <span class="mono">{file.name}</span>
+                          <span class="c-size faint">{file.size}</span>
+                          <span class="c-when faint">{file.modified}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div class="panel editor">
+                      <div class="panel-head">
+                        <span class="mono">{openFile}</span>
+                        <span class="count">Edited</span>
+                        <span class="btn">Save</span>
+                      </div>
+                      <div class="code mono">
+                        {settings.map((setting, index) => (
+                          <p class:list={[rest(index, 4)]}>
+                            <i>{index + 1}</i>
+                            <span>{setting.key}</span>
+                            <b>=</b>
+                            <em>{setting.value}</em>
+                            {index === 0 && <span class="caret" />}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {shown("backups") && (
+                  <div class="screen s-backups">
+                    <div class="panel list">
+                      <div class="panel-head">
+                        <span>Backups</span>
+                        <span class="tag">Stored off-site</span>
+                        <span class="btn ghost">Back up now</span>
+                      </div>
+                      <div class="th">
+                        <span>Name</span>
+                        <span>Taken</span>
+                        <span class="c-size">Size</span>
+                        <span class="c-kind">Kind</span>
+                      </div>
+                      {backups.map((backup, index) => (
+                        <div
+                          class:list={[
+                            "row",
+                            backup === chosenBackup && "sel",
+                            rest(index, 4),
+                          ]}
+                        >
+                          <span>{backup.name}</span>
+                          <span class="faint">{backup.when}</span>
+                          <span class="c-size faint">{backup.size}</span>
+                          <span class="c-kind faint">
+                            {backup.manual ? "By hand" : "Scheduled"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div class="side">
+                      <div class="panel detail">
+                        <div class="panel-head">
+                          <span>{chosenBackup.name}</span>
+                        </div>
+                        <div class="facts">
+                          <span class="faint">Taken</span>
+                          <span>{chosenBackup.when}</span>
+                          <span class="faint">Size</span>
+                          <span>{chosenBackup.size}</span>
+                          <span class="faint">Kind</span>
+                          <span>
+                            {chosenBackup.manual ? "By hand" : "Scheduled"}
+                          </span>
+                        </div>
+                        <div class="restore">
+                          <span>Restore</span>
+                          <small>Worlds, configs, mods, the lot</small>
+                        </div>
+                      </div>
+
+                      <div class="panel auto">
+                        <div class="panel-head">
+                          <span>Automatic backups</span>
+                          <span class="toggle on" />
+                        </div>
+                        <div class="facts">
+                          <span class="faint">Runs</span>
+                          <span>{schedule}</span>
+                          <span class="faint">Next</span>
+                          <span>{nextBackup}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {shown("staff") && (
+                  <div class="screen s-staff">
+                    <div class="panel list">
+                      <div class="panel-head">
+                        <span>Staff</span>
+                        <span class="count">{staff.length} people</span>
+                      </div>
+                      <div class="th">
+                        <span>Person</span>
+                        {permissions.map((permission) => (
+                          <span>{permission}</span>
+                        ))}
+                      </div>
+                      {staff.map((person) => (
+                        <div
+                          class:list={[
+                            "row person",
+                            person === chosenPerson && "sel",
+                          ]}
+                        >
+                          <span class="id">
+                            <span
+                              class="avatar"
+                              style={`background:${person.tint}`}
+                            />
+                            <span>{person.name}</span>
+                            {person.owner && <span class="tag">Owner</span>}
+                          </span>
+                          {permissions.map((permission, index) => (
+                            <span class="may">
+                              <span class="may-what">{permission}</span>
+                              <span
+                                class:list={[
+                                  "toggle",
+                                  person.can[index] && "on",
+                                  person.owner && "fixed",
+                                ]}
+                              />
+                            </span>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div class="panel invite">
+                      <div class="panel-head">
+                        <span>Invite someone</span>
+                        <span class="count">
+                          They sign in with their own account
+                        </span>
+                      </div>
+                      <div class="invite-form">
+                        <span class="field">Their email address</span>
+                        {permissions.map((permission, index) => (
+                          <span class="tick">
+                            <i class:list={[index !== 1 && "on"]} />
+                            <span>{permission}</span>
+                          </span>
+                        ))}
+                        <span class="btn">Send invite</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<style>
+  /*
+   * The width of the picture, as a length every part can use. It has to
+   * be registered: an unregistered property would be worked out again by
+   * each part against the pretend screen below, not against the picture.
+   */
+  @property --plane-w {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+  }
+
+  .plane {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /*
+   * Two boxes, one inside the other. The stage is the picture: its real
+   * width sets the scale. The frame is a pretend screen: its width
+   * decides which layout the application takes, and unless told
+   * otherwise it is as wide as the picture.
+   */
+  .stage {
+    container: plane-shot / inline-size;
+    overflow: hidden;
+  }
+
+  .frame {
+    --plane-w: 100cqw;
+    container: plane-frame / inline-size;
+    width: 100%;
+  }
+
+  .as-laptop .frame {
+    width: 1376px;
+  }
+
+  .as-tablet .frame {
+    width: 890px;
+  }
+
+  .as-phone .frame {
+    width: 320px;
+  }
+
+  /* A still picture fills the height it is given: two of them side by
+     side can then be made the same height, each with its window centred. */
+  .still .stage,
+  .still .frame {
+    height: 100%;
+  }
+
+  /*
+   * Everything in the picture is a number of --u: one pixel when the
+   * picture is 1376 wide, the full width of a page. So it scales as one
+   * piece.
+   */
+  .canvas {
+    --u: calc(var(--plane-w) / 1376);
+    /* Where a menu item shows it is the current one: its left edge. */
+    --mark: inset calc(3 * var(--u)) 0 0 #ff9c20;
+    position: relative;
+    width: var(--plane-w);
+    min-height: 100%;
+    aspect-ratio: 1376 / 780;
+    color: #f4f4f4;
+    font-size: calc(13 * var(--u));
+    line-height: 1.35;
+    white-space: nowrap;
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.08) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.08) 1px, transparent 1px);
+    background-size: calc(86 * var(--u)) calc(86 * var(--u));
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  .faint,
+  .count {
+    color: #a8a8a8;
+  }
+
+  .count {
+    font-size: calc(11.5 * var(--u));
+    font-weight: 400;
+  }
+
+  /* ------------------------------------------------------------------
+   * The window and what frames every screen
+   * ---------------------------------------------------------------- */
+
+  .win {
+    position: absolute;
+    left: calc(104 * var(--u));
+    top: calc(50% - 330 * var(--u));
+    display: grid;
+    grid-template-rows: calc(34 * var(--u)) minmax(0, 1fr);
+    width: calc(1168 * var(--u));
+    height: calc(660 * var(--u));
+    overflow: hidden;
+    background: #161616;
+    box-shadow: 0 calc(10 * var(--u)) calc(30 * var(--u)) rgb(0 0 0 / 0.35);
+  }
+
+  /* The browser's own bar, with the address QuackPlane lives at. */
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #262626;
+  }
+
+  .url {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(6 * var(--u));
+    width: calc(320 * var(--u));
+    height: calc(22 * var(--u));
+    background: #161616;
+    color: #c6c6c6;
+    font-size: calc(11 * var(--u));
+  }
+
+  .url svg {
+    flex-shrink: 0;
+    width: calc(11 * var(--u));
+    height: calc(11 * var(--u));
+    fill: currentColor;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: calc(196 * var(--u)) minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .rail {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid #393939;
+  }
+
+  .brand {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    height: calc(76 * var(--u));
+    padding: 0 calc(20 * var(--u));
+    font-size: calc(14 * var(--u));
+    font-weight: 600;
+  }
+
+  .brand img {
+    width: calc(24 * var(--u));
+    height: calc(24 * var(--u));
+  }
+
+  .navs {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .nav {
+    display: flex;
+    align-items: center;
+    height: calc(40 * var(--u));
+    padding: 0 calc(20 * var(--u));
+    color: #c6c6c6;
+  }
+
+  .user {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    height: calc(56 * var(--u));
+    margin-top: auto;
+    padding: 0 calc(20 * var(--u));
+    border-top: 1px solid #393939;
+  }
+
+  .avatar {
+    flex-shrink: 0;
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
+  }
+
+  .main {
+    display: grid;
+    grid-template-rows: calc(76 * var(--u)) minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* The server: its name, how it is doing, and its three buttons. They
+     belong to the server, not to any one screen, so they are here. */
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(16 * var(--u));
+    padding: 0 calc(28 * var(--u));
+    border-bottom: 1px solid #393939;
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: calc(14 * var(--u));
+    font-size: calc(18 * var(--u));
+    font-weight: 600;
+  }
+
+  .state {
+    display: flex;
+    align-items: center;
+    gap: calc(6 * var(--u));
+    font-size: calc(12.5 * var(--u));
+    font-weight: 400;
+  }
+
+  .state::before {
+    content: "";
+    width: calc(8 * var(--u));
+    height: calc(8 * var(--u));
+    border-radius: 50%;
+    background: #42be65;
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: calc(16 * var(--u));
+    margin-top: calc(4 * var(--u));
+    color: #a8a8a8;
+    font-size: calc(12 * var(--u));
+  }
+
+  .power {
+    display: flex;
+    flex-shrink: 0;
+    gap: calc(6 * var(--u));
+  }
+
+  /*
+   * Buttons. One rule for every label: it keeps to the left, and on a
+   * button tall enough to have a top and a bottom it sits at the top.
+   */
+  .power span,
+  .btn {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: calc(34 * var(--u));
+    padding: 0 calc(28 * var(--u)) 0 calc(12 * var(--u));
+    font-size: calc(12.5 * var(--u));
+    font-weight: 400;
+  }
+
+  .power span {
+    width: calc(88 * var(--u));
+    padding-right: 0;
+    color: #ffffff;
+  }
+
+  /* The server is running, so Start is out of use: quieter, still readable. */
+  .power .off {
+    background: #1b3d7d;
+    color: #c6c6c6;
+  }
+
+  .power .restart {
+    background: #6f6f6f;
+  }
+
+  .power .stop {
+    background: #da1e28;
+  }
+
+  .btn {
+    height: calc(30 * var(--u));
+    background: #ff9c20;
+    color: #000000;
+  }
+
+  .btn.ghost {
+    border: 1px solid #8d8d8d;
+    background: none;
+    color: #f4f4f4;
+  }
+
+  .screens {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    padding: calc(20 * var(--u)) calc(28 * var(--u)) calc(28 * var(--u));
+  }
+
+  .screen {
+    display: none;
+    gap: calc(16 * var(--u));
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* ------------------------------------------------------------------
+   * Which screen is showing
+   * ---------------------------------------------------------------- */
+
+  /* The picture holds one screen only. */
+  .still .screen {
+    display: grid;
+  }
+
+  .nav.current {
+    background: #262626;
+    box-shadow: var(--mark);
+    color: #f4f4f4;
+    font-weight: 600;
+  }
+
+  /* ------------------------------------------------------------------
+   * Parts the screens share
+   * ---------------------------------------------------------------- */
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #262626;
+  }
+
+  .panel-head {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: calc(12 * var(--u));
+    height: calc(46 * var(--u));
+    padding: 0 calc(16 * var(--u));
+    border-bottom: 1px solid #393939;
+    font-weight: 600;
+  }
+
+  .panel-head > :first-child {
+    margin-right: auto;
+  }
+
+  /* Two panels, one above the other, beside a list. */
+  .side {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: calc(16 * var(--u));
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .th,
+  .row {
+    display: grid;
+    flex-shrink: 0;
+    align-items: center;
+    column-gap: calc(12 * var(--u));
+    padding: 0 calc(16 * var(--u));
+  }
+
+  .th {
+    height: calc(30 * var(--u));
+    border-bottom: 1px solid #393939;
+    color: #a8a8a8;
+    font-size: calc(11 * var(--u));
+  }
+
+  .row {
+    height: calc(38 * var(--u));
+    border-bottom: 1px solid #333333;
+    font-size: calc(12.5 * var(--u));
+  }
+
+  .th > *,
+  .row > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The row that is open beside the list. */
+  .row.sel {
+    background: #353535;
+    box-shadow: inset calc(3 * var(--u)) 0 0 #ff9c20;
+  }
+
+  /* A label and its value, pair after pair. */
+  .facts {
+    display: grid;
+    grid-template-columns: calc(64 * var(--u)) minmax(0, 1fr);
+    gap: calc(10 * var(--u)) calc(12 * var(--u));
+    padding: calc(16 * var(--u));
+    font-size: calc(12.5 * var(--u));
+  }
+
+  .tag {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: calc(20 * var(--u));
+    padding: 0 calc(9 * var(--u));
+    border-radius: calc(10 * var(--u));
+    background: #393939;
+    color: #e0e0e0;
+    font-size: calc(11 * var(--u));
+    font-weight: 400;
+  }
+
+  .toggle {
+    position: relative;
+    flex-shrink: 0;
+    width: calc(32 * var(--u));
+    height: calc(16 * var(--u));
+    border-radius: calc(8 * var(--u));
+    background: #6f6f6f;
+  }
+
+  .toggle::after {
+    content: "";
+    position: absolute;
+    top: calc(2 * var(--u));
+    left: calc(2 * var(--u));
+    width: calc(12 * var(--u));
+    height: calc(12 * var(--u));
+    border-radius: 50%;
+    background: #ffffff;
+  }
+
+  .toggle.on {
+    background: #198038;
+  }
+
+  .toggle.on::after {
+    left: calc(18 * var(--u));
+  }
+
+  /* The owner may do everything, and nobody can change that. */
+  .toggle.fixed {
+    opacity: 0.45;
+  }
+
+  .caret {
+    flex-shrink: 0;
+    width: calc(4.5 * var(--u));
+    height: calc(12 * var(--u));
+    background: #ff9c20;
+  }
+
+  /* ------------------------------------------------------------------
+   * Console: what the server is using across the top, the log under it
+   * ---------------------------------------------------------------- */
+
+  .s-console {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .gauges {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: calc(16 * var(--u));
+  }
+
+  /* One figure, shown once: its name, its value now, and either its
+     line over the last five minutes or, for disk, a bar. */
+  .gauge {
+    display: grid;
+    grid-template-rows: auto auto calc(54 * var(--u));
+    min-width: 0;
+    padding: calc(12 * var(--u)) calc(14 * var(--u));
+    background: #262626;
+  }
+
+  .gauge .label {
+    color: #c6c6c6;
+    font-size: calc(11.5 * var(--u));
+  }
+
+  .gauge .value {
+    margin-top: calc(2 * var(--u));
+    font-size: calc(14 * var(--u));
+  }
+
+  .line,
+  .meter {
+    align-self: end;
+  }
+
+  .line {
+    width: 100%;
+    height: calc(42 * var(--u));
+    overflow: visible;
+  }
+
+  .line line,
+  .line polyline {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .line line {
+    stroke: #525252;
+    stroke-width: 1px;
+  }
+
+  .line polyline {
+    fill: none;
+    stroke-width: calc(1.5 * var(--u));
+    stroke-linejoin: round;
+  }
+
+  .line polygon {
+    opacity: 0.18;
+  }
+
+  .meter {
+    height: calc(6 * var(--u));
+    background: #525252;
+  }
+
+  .meter span {
+    display: block;
+    height: 100%;
+    background: #33b1ff;
+  }
+
+  /* Where there is room for a line, the line is the figure. */
+  .lined .meter {
+    display: none;
+  }
+
+  /* A value in two parts: a dot the colour of its line, then the number. */
+  .key,
+  .key > span {
+    display: flex;
+    align-items: center;
+  }
+
+  .key {
+    gap: calc(10 * var(--u));
+  }
+
+  .key > span {
+    gap: calc(5 * var(--u));
+  }
+
+  .key i {
+    width: calc(7 * var(--u));
+    height: calc(7 * var(--u));
+    border-radius: 50%;
+  }
+
+  .console {
+    position: relative;
+    overflow: hidden;
+    background: #0b0b0b;
+  }
+
+  .log {
+    padding: calc(14 * var(--u)) calc(16 * var(--u));
+    color: #c6c6c6;
+    font-size: calc(11.5 * var(--u));
+  }
+
+  .log p {
+    overflow: hidden;
+    line-height: 1.95;
+    text-overflow: ellipsis;
+  }
+
+  .log p:last-child {
+    color: #42be65;
+  }
+
+  /* A server that crashed: the errors in red, the last line plain, the
+     state red, and Start lit because it is the button to press. */
+  .log p.error {
+    color: #ff8389;
+  }
+
+  .crashed .log p:last-child {
+    color: inherit;
+  }
+
+  .crashed .state::before {
+    background: #fa4d56;
+  }
+
+  .crashed .power .off {
+    background: #0f62fe;
+    color: #ffffff;
+  }
+
+  .crashed .power .restart,
+  .crashed .power .stop {
+    background: #393939;
+    color: #c6c6c6;
+  }
+
+  .prompt {
+    position: absolute;
+    inset: auto 0 0 0;
+    display: flex;
+    align-items: center;
+    gap: calc(10 * var(--u));
+    height: calc(38 * var(--u));
+    padding: 0 calc(16 * var(--u));
+    background: #262626;
+    font-size: calc(11.5 * var(--u));
+  }
+
+  .prompt .caret {
+    margin-left: calc(-4 * var(--u));
+  }
+
+  /* ------------------------------------------------------------------
+   * Files: the folder on the left, the open file on the right
+   * ---------------------------------------------------------------- */
+
+  .s-files {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+
+  .s-files .th,
+  .s-files .row {
+    grid-template-columns:
+      minmax(0, 1fr) calc(60 * var(--u))
+      calc(112 * var(--u));
+  }
+
+  .drop {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    height: calc(48 * var(--u));
+    margin: calc(12 * var(--u)) calc(16 * var(--u)) calc(4 * var(--u));
+    border: 1px dashed #a8a8a8;
+    background: rgb(255 255 255 / 0.04);
+    color: #c6c6c6;
+    font-size: calc(12.5 * var(--u));
+  }
+
+  .code {
+    flex: 1;
+    min-height: 0;
+    padding: calc(12 * var(--u)) 0;
+    background: #0b0b0b;
+    font-size: calc(12 * var(--u));
+  }
+
+  .code p {
+    display: flex;
+    align-items: center;
+    line-height: 2.1;
+  }
+
+  /* Line numbers. */
+  .code i {
+    flex-shrink: 0;
+    width: calc(44 * var(--u));
+    padding-right: calc(14 * var(--u));
+    color: #8d8d8d;
+    font-style: normal;
+    text-align: right;
+  }
+
+  .code b {
+    color: #8d8d8d;
+    font-weight: 400;
+  }
+
+  .code em {
+    color: #82cfff;
+    font-style: normal;
+  }
+
+  .code .caret {
+    margin-left: calc(1 * var(--u));
+  }
+
+  /* ------------------------------------------------------------------
+   * Backups: every backup on the left; the chosen one, and the schedule,
+   * on the right
+   * ---------------------------------------------------------------- */
+
+  .s-backups {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+
+  .s-backups .th,
+  .s-backups .row {
+    grid-template-columns:
+      minmax(0, 1.1fr) minmax(0, 1fr) calc(64 * var(--u))
+      calc(72 * var(--u));
+  }
+
+  /* The one button that matters here, as large as the claim. Its label
+     sits top left; what it brings back is spelled out at the bottom. */
+  .restore {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: calc(128 * var(--u));
+    margin: auto calc(16 * var(--u)) calc(16 * var(--u));
+    padding: calc(14 * var(--u)) calc(16 * var(--u));
+    background: #ff9c20;
+    color: #000000;
+    font-size: calc(28 * var(--u));
+    line-height: 1.1;
+  }
+
+  .restore small {
+    font-size: calc(12.5 * var(--u));
+    line-height: 1.35;
+  }
+
+  /* ------------------------------------------------------------------
+   * Staff: everyone with access and what each may do, then a way to
+   * invite another
+   * ---------------------------------------------------------------- */
+
+  .s-staff {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .s-staff .th,
+  .person {
+    grid-template-columns: minmax(0, 1fr) repeat(3, calc(150 * var(--u)));
+  }
+
+  .person {
+    height: calc(58 * var(--u));
+  }
+
+  .id {
+    display: flex;
+    align-items: center;
+    gap: calc(12 * var(--u));
+  }
+
+  .person .avatar {
+    width: calc(26 * var(--u));
+    height: calc(26 * var(--u));
+  }
+
+  .may {
+    display: flex;
+    align-items: center;
+  }
+
+  /* On a wide screen the column heading says what each switch is for. */
+  .may-what {
+    display: none;
+  }
+
+  .invite-form {
+    display: flex;
+    align-items: center;
+    gap: calc(20 * var(--u));
+    padding: calc(16 * var(--u));
+  }
+
+  .field {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    height: calc(34 * var(--u));
+    padding: 0 calc(12 * var(--u));
+    border-bottom: 1px solid #8d8d8d;
+    background: #161616;
+    color: #8d8d8d;
+    font-size: calc(12.5 * var(--u));
+  }
+
+  /* A tick box and what it allows. */
+  .tick {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: calc(8 * var(--u));
+    font-size: calc(12.5 * var(--u));
+  }
+
+  .tick i {
+    position: relative;
+    width: calc(14 * var(--u));
+    height: calc(14 * var(--u));
+    border: 1px solid #c6c6c6;
+  }
+
+  .tick i.on {
+    border-color: #f4f4f4;
+    background: #f4f4f4;
+  }
+
+  .tick i.on::after {
+    content: "";
+    position: absolute;
+    left: calc(3.6 * var(--u));
+    top: calc(0.4 * var(--u));
+    width: calc(4 * var(--u));
+    height: calc(8 * var(--u));
+    border: solid #161616;
+    border-width: 0 calc(1.6 * var(--u)) calc(1.6 * var(--u)) 0;
+    transform: rotate(45deg);
+  }
+
+  .invite-form .btn {
+    height: calc(34 * var(--u));
+  }
+
+  /* ------------------------------------------------------------------
+   * Narrower than a laptop: the menu moves along the top
+   * ---------------------------------------------------------------- */
+
+  @container plane-frame (max-width: 991px) {
+    .canvas {
+      --u: calc(var(--plane-w) / 890);
+      --mark: inset 0 calc(-3 * var(--u)) 0 #ff9c20;
+      aspect-ratio: 890 / 700;
+    }
+
+    .win {
+      left: calc(28 * var(--u));
+      top: calc(50% - 318 * var(--u));
+      width: calc(834 * var(--u));
+      height: calc(636 * var(--u));
+    }
+
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: calc(48 * var(--u)) minmax(0, 1fr);
+    }
+
+    .rail {
+      flex-direction: row;
+      border-right: 0;
+      border-bottom: 1px solid #393939;
+    }
+
+    .brand {
+      height: auto;
+      padding-right: calc(16 * var(--u));
+    }
+
+    .navs {
+      flex-direction: row;
+    }
+
+    .nav {
+      height: auto;
+      padding: 0 calc(16 * var(--u));
+    }
+
+    .user {
+      height: auto;
+      margin: 0 0 0 auto;
+      border-top: 0;
+    }
+
+    .main {
+      grid-template-rows: calc(68 * var(--u)) minmax(0, 1fr);
+    }
+
+    .head {
+      padding: 0 calc(20 * var(--u));
+    }
+
+    .screens {
+      padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(20 * var(--u));
+    }
+
+    .s-files .th,
+    .s-files .row {
+      grid-template-columns: minmax(0, 1fr) calc(104 * var(--u));
+    }
+
+    .s-files .c-size,
+    .s-backups .c-kind {
+      display: none;
+    }
+
+    .s-backups {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    }
+
+    .s-backups .th,
+    .s-backups .row {
+      grid-template-columns:
+        minmax(0, 1.1fr) minmax(0, 1fr)
+        calc(60 * var(--u));
+    }
+
+    .s-staff .th,
+    .person {
+      grid-template-columns: minmax(0, 1fr) repeat(3, calc(132 * var(--u)));
+    }
+
+    .invite .count {
+      display: none;
+    }
+
+    .invite-form {
+      gap: calc(14 * var(--u));
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * As narrow as a phone: a phone, with the menu along the bottom
+   * ---------------------------------------------------------------- */
+
+  @container plane-frame (max-width: 599px) {
+    .canvas {
+      /* The phone stops growing at about life size. */
+      --u: min(calc(var(--plane-w) / 300), 1.3px);
+      --mark: inset 0 calc(2 * var(--u)) 0 #ff9c20;
+      height: calc(546 * var(--u));
+      aspect-ratio: auto;
+      font-size: calc(10.5 * var(--u));
+    }
+
+    /* The window becomes the phone: a light case around the screen. */
+    .win {
+      left: calc(50% - 129 * var(--u));
+      top: calc(50% - 245 * var(--u));
+      grid-template-rows: calc(26 * var(--u)) minmax(0, 1fr);
+      width: calc(258 * var(--u));
+      height: calc(490 * var(--u));
+      padding: calc(6 * var(--u));
+      background: #f4f4f4;
+    }
+
+    .url {
+      gap: calc(5 * var(--u));
+      width: calc(150 * var(--u));
+      height: calc(17 * var(--u));
+      font-size: calc(9.5 * var(--u));
+    }
+
+    .url svg {
+      width: calc(9 * var(--u));
+      height: calc(9 * var(--u));
+    }
+
+    /* The side menu comes apart: its name goes to the top of the screen
+       and its items to the bottom. */
+    .app {
+      grid-template-rows:
+        calc(36 * var(--u)) minmax(0, 1fr)
+        calc(40 * var(--u));
+      background: #161616;
+    }
+
+    .rail {
+      display: contents;
+    }
+
+    .brand {
+      grid-row: 1;
+      gap: calc(6 * var(--u));
+      padding: 0 calc(12 * var(--u));
+      border-bottom: 1px solid #393939;
+      font-size: calc(11 * var(--u));
+    }
+
+    .brand img {
+      width: calc(16 * var(--u));
+      height: calc(16 * var(--u));
+    }
+
+    .navs {
+      grid-row: 3;
+      border-top: 1px solid #393939;
+    }
+
+    .nav {
+      flex: 1;
+      justify-content: center;
+      padding: 0;
+      font-size: calc(10 * var(--u));
+    }
+
+    .user {
+      display: none;
+    }
+
+    .main {
+      grid-row: 2;
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .head {
+      flex-direction: column;
+      align-items: stretch;
+      gap: calc(8 * var(--u));
+      padding: calc(10 * var(--u)) calc(12 * var(--u)) 0;
+      border-bottom: 0;
+    }
+
+    .name {
+      justify-content: space-between;
+      gap: calc(8 * var(--u));
+      font-size: calc(12.5 * var(--u));
+    }
+
+    .state {
+      gap: calc(5 * var(--u));
+      font-size: calc(10 * var(--u));
+    }
+
+    .state::before {
+      width: calc(6 * var(--u));
+      height: calc(6 * var(--u));
+    }
+
+    .meta {
+      justify-content: space-between;
+      gap: calc(10 * var(--u));
+      margin-top: calc(2 * var(--u));
+      font-size: calc(9.5 * var(--u));
+    }
+
+    .power {
+      gap: calc(4 * var(--u));
+    }
+
+    .power span {
+      flex: 1;
+      width: auto;
+      height: calc(28 * var(--u));
+      padding-left: calc(10 * var(--u));
+      font-size: calc(10.5 * var(--u));
+    }
+
+    .btn {
+      height: calc(22 * var(--u));
+      padding: 0 calc(16 * var(--u)) 0 calc(8 * var(--u));
+      font-size: calc(10 * var(--u));
+    }
+
+    .screens {
+      padding: calc(10 * var(--u)) calc(12 * var(--u)) calc(12 * var(--u));
+    }
+
+    .screen {
+      gap: calc(8 * var(--u));
+    }
+
+    /* Lists keep their first few rows and lose their headings. */
+    .screen .rest,
+    .th,
+    .count {
+      display: none;
+    }
+
+    .panel-head {
+      gap: calc(8 * var(--u));
+      height: calc(30 * var(--u));
+      padding: 0 calc(10 * var(--u));
+    }
+
+    .row {
+      column-gap: calc(8 * var(--u));
+      height: calc(25 * var(--u));
+      padding: 0 calc(10 * var(--u));
+      font-size: calc(10 * var(--u));
+    }
+
+    .row.sel {
+      box-shadow: inset calc(2 * var(--u)) 0 0 #ff9c20;
+    }
+
+    .facts {
+      grid-template-columns: calc(40 * var(--u)) minmax(0, 1fr);
+      gap: calc(5 * var(--u)) calc(8 * var(--u));
+      padding: calc(8 * var(--u)) calc(10 * var(--u));
+      font-size: calc(10 * var(--u));
+    }
+
+    .tag {
+      height: calc(16 * var(--u));
+      padding: 0 calc(7 * var(--u));
+      font-size: calc(9.5 * var(--u));
+    }
+
+    .toggle {
+      width: calc(24 * var(--u));
+      height: calc(12 * var(--u));
+      border-radius: calc(6 * var(--u));
+    }
+
+    .toggle::after {
+      top: calc(2 * var(--u));
+      left: calc(2 * var(--u));
+      width: calc(8 * var(--u));
+      height: calc(8 * var(--u));
+    }
+
+    .toggle.on::after {
+      left: calc(14 * var(--u));
+    }
+
+    .caret {
+      width: calc(4 * var(--u));
+      height: calc(10 * var(--u));
+    }
+
+    /* Console: the end of the log first, then what the server is using,
+       as bars: there is no room for lines. */
+    .s-console {
+      grid-template-rows: calc(150 * var(--u)) minmax(0, 1fr);
+    }
+
+    .console {
+      grid-row: 1;
+    }
+
+    .log {
+      padding: calc(8 * var(--u)) calc(10 * var(--u));
+      font-size: calc(9.5 * var(--u));
+    }
+
+    .log p {
+      line-height: 1.9;
+    }
+
+    .prompt {
+      gap: calc(6 * var(--u));
+      height: calc(26 * var(--u));
+      padding: 0 calc(10 * var(--u));
+      font-size: calc(9.5 * var(--u));
+    }
+
+    .gauges {
+      grid-row: 2;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: repeat(3, minmax(0, 1fr));
+      gap: calc(5 * var(--u));
+    }
+
+    .gauge {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-rows: auto auto;
+      align-content: center;
+      align-items: baseline;
+      row-gap: calc(5 * var(--u));
+      padding: 0 calc(10 * var(--u));
+    }
+
+    .gauge .label {
+      font-size: calc(10 * var(--u));
+    }
+
+    .gauge .value {
+      margin-top: 0;
+      font-size: calc(10.5 * var(--u));
+    }
+
+    .gauge.net,
+    .line {
+      display: none;
+    }
+
+    .gauge .meter {
+      display: block;
+      grid-column: 1 / -1;
+      height: calc(3 * var(--u));
+    }
+
+    /* Files: the folder, then the open file under it. */
+    .s-files {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .s-files .row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .s-files .c-when,
+    .drop {
+      display: none;
+    }
+
+    .code {
+      padding: calc(6 * var(--u)) 0;
+      font-size: calc(9.5 * var(--u));
+    }
+
+    .code p {
+      line-height: 1.8;
+    }
+
+    .code i {
+      width: calc(26 * var(--u));
+      padding-right: calc(8 * var(--u));
+    }
+
+    /* Backups: the newest few, then the chosen one with its button. */
+    .s-backups {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    .s-backups .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .s-backups .c-size,
+    .s-backups .panel-head .tag,
+    .detail .facts,
+    .auto .facts {
+      display: none;
+    }
+
+    .side {
+      grid-template-rows: auto auto;
+      align-content: start;
+      gap: calc(8 * var(--u));
+    }
+
+    .auto .panel-head {
+      border-bottom: 0;
+    }
+
+    .restore {
+      height: calc(52 * var(--u));
+      margin: calc(8 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u));
+      padding: calc(7 * var(--u)) calc(10 * var(--u));
+      font-size: calc(15 * var(--u));
+    }
+
+    .restore small {
+      font-size: calc(9.5 * var(--u));
+    }
+
+    /* Staff: each person on a line, and the chosen one's switches. */
+    .s-staff {
+      grid-template-rows: auto auto;
+      align-content: start;
+    }
+
+    .person {
+      grid-template-columns: minmax(0, 1fr);
+      height: auto;
+      min-height: calc(27 * var(--u));
+      padding-block: calc(4 * var(--u));
+    }
+
+    .id {
+      gap: calc(8 * var(--u));
+    }
+
+    .person .avatar {
+      width: calc(16 * var(--u));
+      height: calc(16 * var(--u));
+    }
+
+    .may {
+      display: none;
+      justify-content: space-between;
+      height: calc(21 * var(--u));
+      padding-left: calc(24 * var(--u));
+    }
+
+    .person.sel .may {
+      display: flex;
+    }
+
+    .may-what {
+      display: inline;
+      color: #c6c6c6;
+    }
+
+    .invite .panel-head,
+    .tick {
+      display: none;
+    }
+
+    .invite-form {
+      gap: calc(8 * var(--u));
+      padding: calc(8 * var(--u)) calc(10 * var(--u));
+    }
+
+    .field {
+      height: calc(22 * var(--u));
+      padding: 0 calc(8 * var(--u));
+      font-size: calc(10 * var(--u));
+    }
+
+    .invite-form .btn {
+      height: calc(22 * var(--u));
+    }
+  }
+
+  /* ------------------------------------------------------------------
+   * A close-up: the parts of one screen that a feature is about, lifted
+   * out of the window and laid over each other on the colour
+   * ---------------------------------------------------------------- */
+
+  .crop .stage {
+    aspect-ratio: 16 / 10;
+    height: auto;
+  }
+
+  .crop .canvas {
+    min-height: 0;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+
+  /*
+   * The browser, the side menu and the usage figures are not what any
+   * one feature is about, so they go. What is left are the screen's own
+   * panels, exactly as the full screen draws them. The boxes that held
+   * them in place dissolve, and each panel is put where the picture
+   * wants it, inside a group that sits in the middle of the canvas.
+   */
+  .crop .bar,
+  .crop .rail,
+  .crop .gauges,
+  .crop .head {
+    display: none;
+  }
+
+  .crop .win {
+    display: block;
+    overflow: visible;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .crop .app,
+  .crop .main,
+  .crop .screens,
+  .crop .screen,
+  .crop .side {
+    display: contents;
+  }
+
+  .crop .panel,
+  .crop .console,
+  .crop.k-console .head {
+    position: absolute;
+    box-shadow: 0 calc(8 * var(--u)) calc(24 * var(--u)) rgb(0 0 0 / 0.4);
+  }
+
+  /* The server's header belongs in the console's picture: that is where
+     Start, Restart and Stop are. In the picture the three buttons are
+     lifted out of the header's bar and float beside it, like the other
+     pictures' lifted panels. */
+  .crop.k-console .head {
+    display: flex;
+    border-bottom: 0;
+    background: #161616;
+  }
+
+  .crop.k-console .power {
+    position: absolute;
+    z-index: 1;
+    box-shadow: 0 calc(8 * var(--u)) calc(24 * var(--u)) rgb(0 0 0 / 0.4);
+  }
+
+  /* The panel that is lifted out lies on top. */
+  .crop .editor,
+  .crop .detail,
+  .crop .auto,
+  .crop .invite {
+    z-index: 1;
+  }
+
+  /*
+   * A picture with some width: the laptop's panels, in a group 600 units
+   * wide on a canvas 680 across.
+   */
+  @container plane-shot (min-width: 560px) {
+    .crop .frame {
+      width: 1376px;
+    }
+
+    .crop .canvas {
+      --u: calc(var(--plane-w) / 680);
+    }
+
+    .crop .win {
+      left: calc(50% - 300 * var(--u));
+      top: calc(50% - 178 * var(--u));
+      width: calc(600 * var(--u));
+      height: calc(356 * var(--u));
+    }
+
+    /* Console: the header on the left, the buttons floating on their own
+       at the right, level with it and clear of both it and the console,
+       then the console a step to the right. */
+    .crop.k-console .head {
+      left: 0;
+      top: 0;
+      width: calc(296 * var(--u));
+      height: calc(76 * var(--u));
+      padding: 0 calc(22 * var(--u));
+    }
+
+    .crop.k-console .power {
+      right: calc(-304 * var(--u));
+      top: calc(21 * var(--u));
+    }
+
+    .crop .console {
+      left: calc(40 * var(--u));
+      top: calc(92 * var(--u));
+      width: calc(560 * var(--u));
+      height: calc(264 * var(--u));
+    }
+
+    .crop .log p {
+      line-height: 1.85;
+    }
+
+    /* Files: the folder, and the open file lifted out over it. */
+    .crop.k-files .list {
+      left: 0;
+      top: 0;
+      width: calc(340 * var(--u));
+      height: calc(356 * var(--u));
+    }
+
+    /* Names only: the lifted file would cut the other columns in half. */
+    .crop .s-files .th,
+    .crop .s-files .row {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .crop .c-size,
+    .crop .c-kind,
+    .crop .s-files .c-when {
+      display: none;
+    }
+
+    .crop .editor {
+      left: calc(256 * var(--u));
+      top: calc(118 * var(--u));
+      width: calc(344 * var(--u));
+      height: calc(238 * var(--u));
+    }
+
+    /* Backups: the list, with the chosen backup and its button lifted
+       out, and the schedule under that. */
+    .crop.k-backups .list {
+      left: 0;
+      top: 0;
+      width: calc(404 * var(--u));
+      height: calc(342 * var(--u));
+    }
+
+    .crop .s-backups .th,
+    .crop .s-backups .row {
+      grid-template-columns:
+        minmax(0, 1.1fr) minmax(0, 1fr)
+        calc(60 * var(--u));
+    }
+
+    .crop .detail {
+      left: calc(348 * var(--u));
+      top: calc(58 * var(--u));
+      width: calc(252 * var(--u));
+      height: calc(206 * var(--u));
+    }
+
+    .crop .detail .facts,
+    .crop .auto .facts {
+      display: none;
+    }
+
+    .crop .restore {
+      flex: 1;
+      height: auto;
+      margin-top: calc(16 * var(--u));
+    }
+
+    .crop .auto {
+      left: calc(388 * var(--u));
+      top: calc(280 * var(--u));
+      width: calc(212 * var(--u));
+    }
+
+    .crop .auto .panel-head {
+      border-bottom: 0;
+    }
+
+    /* Staff: who may do what, and the invitation lifted out below. */
+    .crop.k-staff .list {
+      left: 0;
+      top: 0;
+      width: calc(600 * var(--u));
+      height: calc(278 * var(--u));
+    }
+
+    .crop .s-staff .th,
+    .crop .person {
+      grid-template-columns: minmax(0, 1fr) repeat(3, calc(128 * var(--u)));
+    }
+
+    .crop .person {
+      height: calc(50 * var(--u));
+    }
+
+    /* The group is taller here, so it starts higher. */
+    .crop.k-staff .win {
+      top: calc(50% - 189 * var(--u));
+    }
+
+    .crop .invite {
+      left: calc(180 * var(--u));
+      top: calc(266 * var(--u));
+      width: calc(420 * var(--u));
+    }
+
+    .crop .invite .count,
+    .crop .tick {
+      display: none;
+    }
+  }
+
+  /*
+   * A small picture: the phone's panels, close to life size, in a group
+   * 298 units wide.
+   */
+  @container plane-shot (max-width: 559.98px) {
+    .crop .frame {
+      width: 320px;
+    }
+
+    .crop .canvas {
+      --u: min(calc(var(--plane-w) / 330), 1.1px);
+    }
+
+    .crop .win {
+      left: calc(50% - 149 * var(--u));
+      top: calc(50% - 96 * var(--u));
+      width: calc(298 * var(--u));
+      height: calc(192 * var(--u));
+    }
+
+    /* Console: the three buttons from the header, floating free above
+       the console. */
+    .crop.k-console .head {
+      left: 0;
+      top: 0;
+      width: calc(298 * var(--u));
+      height: calc(34 * var(--u));
+      padding: 0;
+      background: none;
+      box-shadow: none;
+    }
+
+    .crop.k-console .power {
+      right: 0;
+      top: 0;
+    }
+
+    /* Lifted out of the header there is nothing to share its width with,
+       so each button is given room for its own word. */
+    .crop.k-console .power span {
+      flex: none;
+      width: calc(58 * var(--u));
+    }
+
+    .crop .who {
+      display: none;
+    }
+
+    .crop .console {
+      left: 0;
+      top: calc(52 * var(--u));
+      width: calc(298 * var(--u));
+      height: calc(140 * var(--u));
+    }
+
+    .crop .log p {
+      line-height: 1.75;
+    }
+
+    /* Files: the folder, and the open file lifted out over its corner. */
+    .crop.k-files .list {
+      left: 0;
+      top: 0;
+      width: calc(298 * var(--u));
+      height: calc(156 * var(--u));
+    }
+
+    .crop .editor {
+      left: calc(118 * var(--u));
+      top: calc(100 * var(--u));
+      width: calc(180 * var(--u));
+      height: calc(92 * var(--u));
+    }
+
+    /* Backups: the newest few, and the chosen one with its button. */
+    .crop.k-backups .list {
+      left: 0;
+      top: 0;
+      width: calc(298 * var(--u));
+      height: calc(131 * var(--u));
+    }
+
+    .crop .detail {
+      left: calc(98 * var(--u));
+      top: calc(107 * var(--u));
+      width: calc(200 * var(--u));
+      height: calc(89 * var(--u));
+    }
+
+    .crop .restore {
+      height: calc(43 * var(--u));
+      margin-block: calc(8 * var(--u));
+    }
+
+    .crop .auto,
+    .crop .invite {
+      display: none;
+    }
+
+    /* Staff: everyone, and the switches of the one who is chosen. */
+    .crop.k-staff .list {
+      left: 0;
+      top: 0;
+      width: calc(298 * var(--u));
+      height: calc(192 * var(--u));
+    }
+  }
+
+</style>

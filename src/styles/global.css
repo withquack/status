@@ -1,0 +1,597 @@
+/* Copied from land (src/styles/global.css) by land.mjs. Change it there, then run `node land.mjs`. */
+@import "tailwindcss";
+
+/*
+ * QuackHost design language
+ * -------------------------
+ * The foundation is IBM's Carbon Design System in its Gray 100 theme: the
+ * colour roles, type scale, 2x grid, spacing and motion below all use
+ * Carbon's values. QuackHost's own layer sits on top: orange for primary
+ * actions, boxes filled with the palette's deeper tones, and the voxel
+ * illustrations in src/art.
+ */
+
+@theme {
+  /* Typefaces */
+  --font-sans:
+    "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont,
+    ".SFNSText-Regular", sans-serif;
+  --font-mono:
+    "IBM Plex Mono", Menlo, "DejaVu Sans Mono", "Bitstream Vera Sans Mono",
+    Courier, monospace;
+
+  /* Carbon's 2x grid breakpoints, on Tailwind's names. Mobile is the base. */
+  --breakpoint-*: initial;
+  --breakpoint-md: 42rem; /* 672px, 8 columns */
+  --breakpoint-lg: 66rem; /* 1056px, 16 columns */
+  --breakpoint-xl: 82rem; /* 1312px */
+  --breakpoint-2xl: 99rem; /* 1584px, widest layout */
+
+  /* Carbon motion curves. Durations: 70, 110, 150, 240, 400, 700ms. */
+  --ease-productive: cubic-bezier(0.2, 0, 0.38, 0.9);
+  --ease-expressive: cubic-bezier(0.4, 0.14, 0.3, 1);
+  --ease-entrance: cubic-bezier(0, 0, 0.38, 0.9);
+  --ease-exit: cubic-bezier(0.2, 0, 1, 0.9);
+
+  --shadow-raised: 0 2px 6px rgb(0 0 0 / 0.3);
+
+  /*
+   * Palette: Carbon's colour families and nothing else. Tailwind's default
+   * colours are switched off so that only these steps are available.
+   */
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-red-10: #fff1f1;
+  --color-red-20: #ffd7d9;
+  --color-red-30: #ffb3b8;
+  --color-red-40: #ff8389;
+  --color-red-50: #fa4d56;
+  --color-red-60: #da1e28;
+  --color-red-70: #a2191f;
+  --color-red-80: #750e13;
+  --color-red-90: #520408;
+  --color-red-100: #2d0709;
+
+  --color-magenta-10: #fff0f7;
+  --color-magenta-20: #ffd6e8;
+  --color-magenta-30: #ffafd2;
+  --color-magenta-40: #ff7eb6;
+  --color-magenta-50: #ee5396;
+  --color-magenta-60: #d02670;
+  --color-magenta-70: #9f1853;
+  --color-magenta-80: #740937;
+  --color-magenta-90: #510224;
+  --color-magenta-100: #2a0a18;
+
+  --color-purple-10: #f6f2ff;
+  --color-purple-20: #e8daff;
+  --color-purple-30: #d4bbff;
+  --color-purple-40: #be95ff;
+  --color-purple-50: #a56eff;
+  --color-purple-60: #8a3ffc;
+  --color-purple-70: #6929c4;
+  --color-purple-80: #491d8b;
+  --color-purple-90: #31135e;
+  --color-purple-100: #1c0f30;
+
+  --color-blue-10: #edf5ff;
+  --color-blue-20: #d0e2ff;
+  --color-blue-30: #a6c8ff;
+  --color-blue-40: #78a9ff;
+  --color-blue-50: #4589ff;
+  --color-blue-60: #0f62fe;
+  --color-blue-70: #0043ce;
+  --color-blue-80: #002d9c;
+  --color-blue-90: #001d6c;
+  --color-blue-100: #001141;
+
+  --color-cyan-10: #e5f6ff;
+  --color-cyan-20: #bae6ff;
+  --color-cyan-30: #82cfff;
+  --color-cyan-40: #33b1ff;
+  --color-cyan-50: #1192e8;
+  --color-cyan-60: #0072c3;
+  --color-cyan-70: #00539a;
+  --color-cyan-80: #003a6d;
+  --color-cyan-90: #012749;
+  --color-cyan-100: #061727;
+
+  --color-teal-10: #d9fbfb;
+  --color-teal-20: #9ef0f0;
+  --color-teal-30: #3ddbd9;
+  --color-teal-40: #08bdba;
+  --color-teal-50: #009d9a;
+  --color-teal-60: #007d79;
+  --color-teal-70: #005d5d;
+  --color-teal-80: #004144;
+  --color-teal-90: #022b30;
+  --color-teal-100: #081a1c;
+
+  --color-green-10: #defbe6;
+  --color-green-20: #a7f0ba;
+  --color-green-30: #6fdc8c;
+  --color-green-40: #42be65;
+  --color-green-50: #24a148;
+  --color-green-60: #198038;
+  --color-green-70: #0e6027;
+  --color-green-80: #044317;
+  --color-green-90: #022d0d;
+  --color-green-100: #071908;
+
+  --color-cool-gray-10: #f2f4f8;
+  --color-cool-gray-20: #dde1e6;
+  --color-cool-gray-30: #c1c7cd;
+  --color-cool-gray-40: #a2a9b0;
+  --color-cool-gray-50: #878d96;
+  --color-cool-gray-60: #697077;
+  --color-cool-gray-70: #4d5358;
+  --color-cool-gray-80: #343a3f;
+  --color-cool-gray-90: #21272a;
+  --color-cool-gray-100: #121619;
+
+  --color-gray-10: #f4f4f4;
+  --color-gray-20: #e0e0e0;
+  --color-gray-30: #c6c6c6;
+  --color-gray-40: #a8a8a8;
+  --color-gray-50: #8d8d8d;
+  --color-gray-60: #6f6f6f;
+  --color-gray-70: #525252;
+  --color-gray-80: #393939;
+  --color-gray-90: #262626;
+  --color-gray-100: #161616;
+
+  --color-warm-gray-10: #f7f3f2;
+  --color-warm-gray-20: #e5e0df;
+  --color-warm-gray-30: #cac5c4;
+  --color-warm-gray-40: #ada8a8;
+  --color-warm-gray-50: #8f8b8b;
+  --color-warm-gray-60: #726e6e;
+  --color-warm-gray-70: #565151;
+  --color-warm-gray-80: #3c3838;
+  --color-warm-gray-90: #272525;
+  --color-warm-gray-100: #171414;
+
+  /* Brand: the mascot's orange. Used for primary actions and emphasis. */
+  --color-brand: #ff9c20;
+  --color-brand-hover: #ff8d00;
+  --color-brand-active: #cc6600;
+
+  /* Status colours (Carbon support tokens for Gray 100). */
+  --color-focus: #ffffff;
+  --color-support-success: #42be65;
+  --color-support-warning: #f1c21b;
+  --color-support-error: #fa4d56;
+  --color-support-info: #4589ff;
+
+  /*
+   * Colour roles (Carbon Gray 100). Prefer these over raw palette steps:
+   * bg-background, bg-layer, text-secondary, border-subtle and so on.
+   */
+  --background-color-background: #161616; /* gray 100 */
+  --background-color-layer: #262626; /* gray 90, layer-01 */
+  --background-color-layer-hover: #333333; /* layer-hover-01 */
+  --background-color-layer-active: #525252; /* gray 70, layer-active-01 */
+  --background-color-layer-02: #393939; /* gray 80 */
+  --background-color-hairline: #393939; /* gap colour for 1px tile grids */
+  --background-color-inverse: #f4f4f4; /* gray 10 */
+
+  --text-color-primary: #f4f4f4; /* gray 10 */
+  --text-color-secondary: #c6c6c6; /* gray 30 */
+  --text-color-helper: #a8a8a8; /* gray 40 */
+  --text-color-inverse: #161616; /* gray 100 */
+  --text-color-link: #78a9ff; /* blue 40 */
+  --text-color-link-hover: #a6c8ff; /* blue 30 */
+
+  --border-color-subtle: #393939; /* gray 80, border-subtle-00 */
+  --border-color-subtle-01: #525252; /* gray 70, on top of bg-layer */
+  --border-color-strong: #6f6f6f; /* gray 60 */
+}
+
+/* ---------------------------------------------------------------------
+ * Base
+ * ------------------------------------------------------------------- */
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--background-color-background);
+    scroll-behavior: smooth;
+    /* Keeps anchored headings clear of the sticky header. */
+    scroll-padding-top: 5rem;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--background-color-background);
+    color: var(--text-color-primary);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background-color: var(--color-brand);
+    color: var(--text-color-inverse);
+  }
+
+  /* Carbon's focus treatment on dark themes: a 2px white outline. */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* Tailwind 4 no longer gives buttons a pointer cursor. */
+  button:not(:disabled),
+  summary,
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* Alpine.js: keep toggled content hidden until Alpine has started. */
+  [x-cloak] {
+    display: none !important;
+  }
+
+  /*
+   * Tab panels other than the first. They stay visible without JavaScript
+   * (the layout only adds the "js" class when scripts run), and are
+   * hidden from the first paint when the tabs are going to work.
+   */
+  .js [data-js-hide] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Light, for reading
+ * A page made for reading can offer a light theme (the legal documents
+ * do, with the switch in components/theme-toggle.astro). It is Carbon's
+ * White theme, and it covers the page's own content only: the navigation
+ * and the footer stay as they are everywhere else, like a masthead.
+ * ------------------------------------------------------------------- */
+
+html[data-theme="light"] main {
+  --background-color-background: #ffffff;
+  --background-color-layer: #f4f4f4;
+  --background-color-layer-hover: #e8e8e8;
+  --background-color-layer-active: #c6c6c6;
+  --background-color-layer-02: #e0e0e0;
+  --background-color-hairline: #e0e0e0;
+  --text-color-primary: #161616;
+  --text-color-secondary: #525252;
+  --text-color-helper: #6f6f6f;
+  --text-color-link: #0f62fe;
+  --text-color-link-hover: #0043ce;
+  --border-color-subtle: #e0e0e0;
+  --border-color-subtle-01: #c6c6c6;
+  --border-color-strong: #8d8d8d;
+  --color-focus: #0f62fe;
+
+  background-color: var(--background-color-background);
+  color: var(--text-color-primary);
+}
+
+/* ---------------------------------------------------------------------
+ * Type styles (Carbon type tokens)
+ * The fluid styles grow at Carbon's breakpoints, as they do on ibm.com.
+ * ------------------------------------------------------------------- */
+
+@utility type-label-01 {
+  font-size: 0.75rem;
+  line-height: 1.33333;
+  letter-spacing: 0.32px;
+}
+
+@utility type-label-02 {
+  font-size: 0.875rem;
+  line-height: 1.28572;
+  letter-spacing: 0.16px;
+}
+
+@utility type-body-01 {
+  font-size: 0.875rem;
+  line-height: 1.42857;
+  letter-spacing: 0.16px;
+}
+
+@utility type-body-compact-01 {
+  font-size: 0.875rem;
+  line-height: 1.28572;
+  letter-spacing: 0.16px;
+}
+
+@utility type-body-02 {
+  font-size: 1rem;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+@utility type-body-compact-02 {
+  font-size: 1rem;
+  line-height: 1.375;
+  letter-spacing: 0;
+}
+
+@utility type-code-01 {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.33333;
+  letter-spacing: 0.32px;
+}
+
+@utility type-code-02 {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.42857;
+  letter-spacing: 0.32px;
+}
+
+@utility type-heading-01 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.42857;
+  letter-spacing: 0.16px;
+}
+
+@utility type-heading-02 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+/* fluid-heading-03 */
+@utility type-heading-03 {
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+
+  @variant 2xl {
+    font-size: 1.5rem;
+    line-height: 1.334;
+  }
+}
+
+/* fluid-heading-04 */
+@utility type-heading-04 {
+  font-size: 1.75rem;
+  font-weight: 400;
+  line-height: 1.28572;
+  letter-spacing: 0;
+
+  @variant xl {
+    font-size: 2rem;
+    line-height: 1.25;
+  }
+}
+
+/* fluid-heading-05 */
+@utility type-heading-05 {
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 0;
+
+  @variant md {
+    font-size: 2.25rem;
+    font-weight: 300;
+    line-height: 1.22;
+  }
+
+  @variant lg {
+    font-size: 2.625rem;
+    line-height: 1.19;
+  }
+
+  @variant xl {
+    font-size: 3rem;
+    line-height: 1.17;
+  }
+
+  @variant 2xl {
+    font-size: 3.75rem;
+  }
+}
+
+/* fluid-paragraph-01 */
+@utility type-paragraph-01 {
+  font-size: 1.5rem;
+  font-weight: 300;
+  line-height: 1.334;
+  letter-spacing: 0;
+
+  @variant lg {
+    font-size: 1.75rem;
+    line-height: 1.28572;
+  }
+
+  @variant 2xl {
+    font-size: 2rem;
+    line-height: 1.25;
+  }
+}
+
+/* fluid-display-01 */
+@utility type-display-01 {
+  font-size: 2.625rem;
+  font-weight: 300;
+  line-height: 1.19;
+  letter-spacing: 0;
+
+  @variant lg {
+    font-size: 3.375rem;
+  }
+
+  @variant xl {
+    font-size: 3.75rem;
+    line-height: 1.17;
+  }
+
+  @variant 2xl {
+    font-size: 4.75rem;
+    line-height: 1.13;
+  }
+}
+
+/* fluid-display-03 */
+@utility type-display-03 {
+  font-size: 2.625rem;
+  font-weight: 300;
+  line-height: 1.19;
+  letter-spacing: 0;
+
+  @variant md {
+    font-size: 3.375rem;
+    line-height: 1.18;
+  }
+
+  @variant lg {
+    font-size: 3.75rem;
+    line-height: 1.16;
+    letter-spacing: -0.64px;
+  }
+
+  @variant xl {
+    font-size: 4.75rem;
+    line-height: 1.13;
+  }
+
+  @variant 2xl {
+    font-size: 5.25rem;
+    line-height: 1.11;
+    letter-spacing: -0.96px;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Layout (Carbon 2x grid)
+ * ------------------------------------------------------------------- */
+
+/* Page container: 1584px wide at most, with Carbon's outer margins. */
+@utility shell {
+  width: 100%;
+  max-width: 99rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+
+  @variant md {
+    padding-inline: 2rem;
+  }
+
+  @variant 2xl {
+    padding-inline: 2.5rem;
+  }
+}
+
+/*
+ * The gap between the navigation and a page's title, kept as small as
+ * still reads as a gap. Every page starts with it, so titles sit at one
+ * height. Larger type carries more room above its capitals, so the
+ * padding shrinks as the type grows and the visible gap stays the same.
+ */
+@utility page-top {
+  padding-top: 1rem;
+
+  @variant lg {
+    padding-top: 0.75rem;
+  }
+
+  @variant xl {
+    padding-top: 0.625rem;
+  }
+
+  @variant 2xl {
+    padding-top: 0.5rem;
+  }
+}
+
+/* 4, 8, then 16 columns, with 32px gutters from the md breakpoint up. */
+@utility grid-16 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 1rem;
+
+  @variant md {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+
+  @variant lg {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * Helpers
+ * ------------------------------------------------------------------- */
+
+/* Draws the focus outline inside the element, for tiles and bar items. */
+@utility focus-inset {
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/*
+ * The arrow is drawn on squares of 2px, and so are Service Status' place
+ * tiles. On a display scaled to 125%, 175% or 225% that is not a whole
+ * number of the screen's own pixels, so each square came out a pixel wider
+ * or narrower, and differently in every place the drawing stood. On those
+ * displays the drawing is brought down to the nearest size at which a
+ * square is whole pixels. Its box keeps its size, so nothing around it
+ * moves.
+ */
+@media (resolution: 1.25dppx) {
+  .pixel-arrow > path,
+  .pixel-tile > path {
+    transform: scale(0.8);
+    transform-origin: center;
+  }
+}
+
+@media (resolution: 1.75dppx) {
+  .pixel-arrow > path,
+  .pixel-tile > path {
+    transform: scale(calc(6 / 7));
+    transform-origin: center;
+  }
+}
+
+@media (resolution: 2.25dppx) {
+  .pixel-arrow > path,
+  .pixel-tile > path {
+    transform: scale(calc(8 / 9));
+    transform-origin: center;
+  }
+}
+
+/* Inline text link, as in Carbon: link colour, always underlined. */
+@utility link {
+  color: var(--text-color-link);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: color 70ms var(--ease-productive);
+
+  &:hover {
+    color: var(--text-color-link-hover);
+  }
+}

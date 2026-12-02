@@ -1,0 +1,43 @@
+---
+// Copied from land (src/components/logo.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import source from "../../public/mascot.svg?raw";
+
+/**
+ * The QuackHost goose, written into the page itself, for the navbar.
+ *
+ * As a picture file it arrived a moment after the navbar was drawn, so its
+ * place stood empty for a frame on every page. Written into the page it is
+ * there from the first frame, like the words beside it.
+ *
+ * The drawing is public/mascot.svg, read when the site is built. Its
+ * coordinates are rounded to whole units: on a drawing 969 units wide
+ * shown at 36px that cannot be seen, and it halves what each page carries.
+ * It is hidden from screen readers, because the name stands beside it.
+ */
+interface Props {
+  /** Width and height in pixels. */
+  size?: number;
+  class?: string;
+}
+
+const { size = 36, class: className } = Astro.props;
+
+const box = source.match(/viewBox="([^"]+)"/)?.[1] ?? "0 0 969 972";
+const whole = (data: string) =>
+  data.replace(/-?\d*\.?\d+/g, (number) => String(Math.round(Number(number))));
+const paths = [...source.matchAll(/<path[^>]*\/>/g)]
+  .map(([path]) =>
+    path.replace(/ d="([^"]+)"/, (_, data: string) => ` d="${whole(data)}"`),
+  )
+  .join("");
+---
+
+<svg
+  viewBox={box}
+  width={size}
+  height={size}
+  fill="none"
+  aria-hidden="true"
+  class={className}
+  set:html={paths}
+/>

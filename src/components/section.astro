@@ -1,0 +1,45 @@
+---
+// Copied from land (src/components/section.astro) by land.mjs. Change it there, then run `node land.mjs`.
+/**
+ * A titled block of a page. By default the title sits above the content.
+ * With `split`, wide screens put the title in a column on the left and
+ * the content beside it, which suits long lists such as the FAQ.
+ */
+interface Props {
+  title: string;
+  /** Short supporting text under the title. */
+  lead?: string;
+  /** Anchor id, so other pages can link straight to this block. */
+  id?: string;
+  split?: boolean;
+  class?: string;
+}
+
+const { title, lead, id, split = false, class: className } = Astro.props;
+---
+
+<section id={id} class={className}>
+  <div class:list={["shell py-12 lg:py-20", split && "grid-16"]}>
+    <header
+      class:list={[
+        "mb-10",
+        split && "col-span-full lg:col-span-5 lg:mb-0 lg:pr-8",
+      ]}
+    >
+      <h2 class="text-balance type-heading-05">{title}</h2>
+      {lead && (
+        <p class="mt-4 max-w-[40rem] text-pretty type-heading-03 text-secondary">
+          {lead}
+        </p>
+      )}
+      {Astro.slots.has("aside") && (
+        <div class="mt-6">
+          <slot name="aside" />
+        </div>
+      )}
+    </header>
+    <div class:list={[split && "col-span-full lg:col-span-11"]}>
+      <slot />
+    </div>
+  </div>
+</section>

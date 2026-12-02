@@ -1,0 +1,61 @@
+---
+// Copied from land (src/components/button.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import Icon from "./icon.astro";
+
+/**
+ * A button: 56px tall, label on the left, arrow on the right. The label
+ * is set at 16px semibold, which black on the brand orange needs to read
+ * comfortably. Renders a link when given an href, otherwise a <button>.
+ */
+interface Props {
+  href?: string;
+  /**
+   * primary: the main action on a page, in the brand orange.
+   * tertiary: outlined in white, for the second action beside a primary.
+   * Pointing at it only tints it; a full white fill on a dark page glares.
+   */
+  variant?: "primary" | "tertiary";
+  class?: string;
+  [attribute: string]: unknown;
+}
+
+const {
+  href,
+  variant = "primary",
+  class: className,
+  ...rest
+} = Astro.props;
+
+// Focus: the white ring is drawn inside the button's edge, with a dark
+// line under it so it stays visible against the orange fill.
+const variants = {
+  primary:
+    "bg-brand text-black hover:bg-brand-hover active:bg-brand-active focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_3px_#161616]",
+  tertiary:
+    "border border-white text-white hover:bg-white/10 active:bg-white/20 focus-visible:-outline-offset-4",
+};
+
+const Element = href ? "a" : "button";
+---
+
+<Element
+  href={href}
+  type={href ? undefined : "button"}
+  data-button={variant}
+  class:list={[
+    "group inline-flex min-h-14 items-center justify-between gap-8 px-5 py-3 text-left text-base font-semibold",
+    "transition-colors duration-70 ease-productive",
+    variants[variant],
+    className,
+  ]}
+  {...rest}
+>
+  <span>
+    <slot />
+  </span>
+  <Icon
+    name="arrow"
+    size={20}
+    class="transition-transform duration-110 ease-productive group-hover:translate-x-1"
+  />
+</Element>

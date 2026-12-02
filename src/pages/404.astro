@@ -1,0 +1,36 @@
+---
+import Layout from "../layouts/layout.astro";
+import Art from "../components/art.astro";
+import Button from "../components/button.astro";
+
+/*
+ * land's 404 page, sending the reader to the one page this site has, and
+ * then home to quack.host. Without a 404.html, Cloudflare Pages would answer
+ * every address with Service Status.
+ */
+---
+
+<Layout title="Page not found" description="That page isn't here." noindex>
+  <section>
+    <div class="shell grid-16 page-top pb-16 lg:pb-24">
+      <div class="col-span-full lg:col-span-10">
+        <h1 class="text-balance type-display-01">This page flew south.</h1>
+        <p class="mt-6 max-w-[36rem] text-pretty type-heading-03 text-secondary">
+          The page you are looking for has moved, or never existed. Service
+          Status is still where we left it.
+        </p>
+        <div class="mt-10 flex flex-col gap-4 md:flex-row">
+          <Button href="/" class="md:w-64">
+            Check the status
+          </Button>
+          <Button href="https://quack.host/" variant="tertiary" class="md:w-64">
+            Back to quack.host
+          </Button>
+        </div>
+      </div>
+      <div class="col-span-full mt-12 lg:col-span-6 lg:mt-0">
+        <Art name="lost" width={208} eager class="mx-auto lg:mr-0" />
+      </div>
+    </div>
+  </section>
+</Layout>

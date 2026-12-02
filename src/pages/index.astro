@@ -1,0 +1,190 @@
+---
+// Copied from land (src/pages/service-status.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import Layout from "../layouts/layout.astro";
+import Box from "../components/box.astro";
+import CtaLink from "../components/cta-link.astro";
+import Icon from "../components/icon.astro";
+import Lead from "../components/lead.astro";
+import PlaneGraphic from "../components/plane-graphic.astro";
+import Section from "../components/section.astro";
+import StatusList from "../components/status-list.astro";
+import { planeFeatures, type PlaneFeature } from "../data/plane";
+import { links } from "../data/site";
+import { machinesAtBuild } from "../data/status";
+
+/*
+ * Whether we are up: every machine, with its figures from api.quack.host,
+ * which takes them from HetrixTools and New Relic. The machines are asked
+ * for when the site is built, so each has its row from the first frame.
+ */
+const machines = await machinesAtBuild();
+
+/*
+ * Where to look when this page says we are up and a server still is not.
+ * The first two are screens of QuackPlane, and each row can open the
+ * drawing of its screen where it stands, so the reader sees what to press
+ * without leaving the page. The pictures and their colours are the ones
+ * the home page uses for the same screens.
+ */
+const screenOf = (id: PlaneFeature["id"]) => {
+  const feature = planeFeatures.find((item) => item.id === id)!;
+  return { kind: feature.id, tone: feature.tone };
+};
+
+const next = [
+  {
+    where: "Its console",
+    text: "The last lines of the log say why it stopped, as in this one, where a plugin needs a newer Java.",
+    show: "What the console looks like",
+    screen: screenOf("console"),
+  },
+  {
+    where: "Its backups",
+    text: "If it broke after a change, restore the backup from before it. Worlds, configs and mods come back together.",
+    show: "What the backups screen looks like",
+    screen: screenOf("backups"),
+  },
+  {
+    where: "The flock",
+    text: "Still stuck? Fellow server administrators have probably met the same error.",
+    link: "Ask our Discord flock",
+    href: links.discord,
+  },
+];
+---
+
+<Layout
+  title="Service Status"
+  description="Whether QuackHost is up, checked every minute from outside our network, and each machine's load over the last 24 hours."
+>
+  <Lead title="Service Status" />
+
+  <section>
+    <div class="shell grid-16 gap-y-12 pb-12 pt-2 lg:pb-20">
+      <div class="col-span-full lg:col-span-10">
+        <!--
+          The line under the title is the answer, and the one under it when
+          the figures are from, both written in when the figures arrive.
+          Their box holds the words before them, two lines on a phone and
+          one from 672px, and an empty line under: 56 or 28px, 32 from
+          1584px, then 8 and 24. A shorter answer leaves its room below
+          both, so the time stays beside the answer and nothing under it
+          moves.
+        -->
+        <div class="min-h-22 md:min-h-15 2xl:min-h-16">
+          <p
+            data-status-summary
+            aria-live="polite"
+            class="max-w-[44rem] text-pretty type-heading-03 text-secondary"
+          >
+            Whether we are up, and how we have been.
+          </p>
+          <p data-checked class="mt-2 max-w-[40rem] text-pretty text-secondary"></p>
+        </div>
+        <StatusList machines={machines} />
+      </div>
+
+      <div id="resources" class="col-span-full lg:col-span-6">
+        <Box title="The machines" tone="teal" art="clarity" as="h2">
+          <p>
+            What is inside them, and how much of it a server can use, is on the
+            Hardware page.
+          </p>
+          <p class="mt-6">
+            <CtaLink href="https://quack.host/hardware/" onColor>
+              See the hardware
+            </CtaLink>
+          </p>
+        </Box>
+      </div>
+    </div>
+  </section>
+
+  <!--
+    For the reader who came because their own server stopped answering and
+    found everything above in order: where to look next, in the order to try.
+  -->
+  <Section
+    id="yours"
+    title="If we are up and your server is not"
+    lead="Then the cause is on the server itself."
+  >
+    <table class="w-full border-collapse border-b border-subtle text-left">
+      <thead class="sr-only md:not-sr-only">
+        <tr class="bg-layer-02">
+          <th scope="col" class="px-6 py-4 type-heading-01 md:w-[22%]">
+            Where to look
+          </th>
+          <th scope="col" class="px-6 py-4 type-heading-01">
+            What it tells you
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {next.map((item, index) => (
+          <tr class="block border-t border-subtle bg-layer px-4 py-5 md:table-row md:p-0">
+            <th
+              scope="row"
+              class="block type-heading-02 md:table-cell md:px-6 md:py-6 md:align-top"
+            >
+              {index + 1}. {item.where}
+            </th>
+            <td class="mt-1 block text-secondary md:mt-0 md:table-cell md:px-6 md:py-6 md:align-top">
+              <span class="block max-w-[42.5rem] text-pretty">
+                {item.text}
+                {item.href && (
+                  <>
+                    {" "}
+                    <a href={item.href} class="link">
+                      {item.link}
+                    </a>
+                  </>
+                )}
+              </span>
+              {item.screen && (
+                <details class="screen group mt-3">
+                  <summary class="inline-flex cursor-pointer list-none items-center gap-2 text-link transition-colors duration-70 ease-productive hover:text-link-hover [&::-webkit-details-marker]:hidden">
+                    {item.show}
+                    <Icon
+                      name="chevron--down"
+                      size={16}
+                      class="transition-transform duration-110 ease-productive group-open:rotate-180"
+                    />
+                  </summary>
+                  <div class="max-w-[42.5rem] pb-2 pt-4">
+                    <PlaneGraphic
+                      kind={item.screen.kind}
+                      tone={item.screen.tone}
+                      crashed={item.screen.kind === "console"}
+                    />
+                  </div>
+                </details>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </Section>
+</Layout>
+
+<style>
+  /* Where the browser supports it, ease a screen open and closed, as the answers under Questions do. */
+  @supports (interpolate-size: allow-keywords) {
+    .screen {
+      interpolate-size: allow-keywords;
+    }
+
+    .screen::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      transition:
+        block-size 150ms cubic-bezier(0.2, 0, 0.38, 0.9),
+        content-visibility 150ms allow-discrete;
+    }
+
+    .screen[open]::details-content {
+      block-size: auto;
+    }
+  }
+</style>
