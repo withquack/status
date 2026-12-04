@@ -1,52 +1,70 @@
-// Copies Service Status from land (quack.host) into src, so status.quack.host shows the same page from the same
-// files: the page itself, everything it imports, the stylesheet and the pictures. They live in land; change them
+// Copies what Service Status shares with quack.host from land into src: the components it is built from, the
+// stylesheet, the icons and the pictures, so status.quack.host reads as quack.host does. They live in land; change them
 // there, then run this: `node land.mjs`, or `node land.mjs <path to land>`. Each copy starts with a line saying where
-// it came from. The layout, the navbar and the 404 page are this site's own, and what they import is copied too.
+// it came from. The page and what only it uses (the list, its rows and their figures), the layout, the navbar and the
+// 404 page are this site's own.
 //
-// The files are found by following imports from the page, so a file land adds or drops comes or goes with the next
-// run. The drawing code in src/art is design's, copied by design.mjs, and is left alone.
+// The files are found by following imports from this site's own, so a file land adds or drops comes or goes with the
+// next run. The drawing code in src/art is design's, copied by design.mjs, and is left alone.
 //
-// One change is made on the way. This site has one page, so a link to any other page of quack.host's is written out
-// to quack.host, and a link to Service Status leads here.
+// One change is made on the way. A link to a page of quack.host's is written out to quack.host.
 import fs from 'node:fs';
 import path from 'node:path';
 
 const land = path.resolve(process.argv[2] ?? '../land', 'src');
 const here = path.resolve('src');
 
-// The page, which is this site's home page, and the route that draws its pictures.
-const pages = { 'pages/service-status.astro': 'pages/index.astro' };
-const entries = ['pages/service-status.astro', 'pages/art/[name].svg.ts'];
-const own = ['layouts/layout.astro', 'components/navbar.astro', 'pages/404.astro'];
+// The route that draws the pictures, and this site's own files.
+const entries = ['pages/art/[name].svg.ts'];
+const own = [
+  'pages/index.astro',
+  'pages/404.astro',
+  'layouts/layout.astro',
+  'components/navbar.astro',
+  'components/status-list.astro',
+  'components/status-row.astro',
+  'components/status-panel.ts',
+  'components/status-places.ts',
+  'data/status.ts',
+  // Written by design's machines.mjs, from the ledger.
+  'data/machines.ts',
+];
+// The icons only this site uses; the rest are land's.
+const ownIcons = ['search.svg'];
 // The pictures the layout, the logo and the QuackPlane drawing take from the site's root, and their caching rules.
 const assets = ['mascot.svg', 'mascot.png', 'mascot-min.png', 'social-card.png', '_headers'];
 
 const marked = (text) => /^(---\n)?(\/\/|\/\*) Copied from land \(/.test(text.replace(/\r\n/g, '\n'));
 
-/** The files under src a file imports, by their path from src: in land if it is land's, here if it is this site's. */
+/** The files under src a file imports, by their path from src: this site's own, or land's. */
 function imports(file, root) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   return [...text.matchAll(/(?:from|import)\s+"(\.{1,2}\/[^"?]+)(?:\?[^"]*)?"/g)].flatMap(([, spec]) => {
     const base = path.posix.join(path.posix.dirname(file), spec);
     const found = [base, `${base}.ts`, `${base}.astro`, `${base}/index.ts`].find(
-      (name) => !name.startsWith('../') && fs.existsSync(path.join(land, name)) && fs.statSync(path.join(land, name)).isFile(),
+      (name) =>
+        !name.startsWith('../') &&
+        (own.includes(name) || (fs.existsSync(path.join(land, name)) && fs.statSync(path.join(land, name)).isFile())),
     );
     return found ? [found] : [];
   });
 }
 
-// Everything the page and this site's own files lead to, but this site's own files and design's drawing code.
+// Everything this site's own files lead to in land, but design's drawing code.
 const files = new Set();
-const queue = [...entries, ...own.flatMap((file) => imports(file, here))];
+const seen = new Set();
+const queue = [...entries, ...own];
 while (queue.length) {
   const file = queue.shift();
-  if (files.has(file) || own.includes(pages[file] ?? file) || file.startsWith('art/')) continue;
-  files.add(file);
-  queue.push(...imports(file, land));
+  if (seen.has(file) || file.startsWith('art/')) continue;
+  seen.add(file);
+  const mine = own.includes(file);
+  if (!mine) files.add(file);
+  queue.push(...imports(file, mine ? here : land));
 }
 
 /** A path on quack.host as this site links to it. */
-const address = (pathname) => (pathname === '/service-status/' ? '/' : `https://quack.host${pathname}`);
+const address = (pathname) => `https://quack.host${pathname}`;
 
 /** The line that says where a copy came from, as a comment in the file's own language. */
 function note(file) {
@@ -54,12 +72,14 @@ function note(file) {
   return file.endsWith('.css') ? `/* ${words} */\n` : `// ${words}\n`;
 }
 
-// The copies from the last run go first, so a file land no longer uses goes with them. The icons are all land's.
+// The copies from the last run go first, so a file land no longer uses goes with them, and so do land's icons.
 for (const entry of fs.readdirSync(here, { recursive: true, withFileTypes: true })) {
   const file = path.join(entry.parentPath, entry.name);
   if (entry.isFile() && marked(fs.readFileSync(file, 'utf8'))) fs.rmSync(file);
 }
-fs.rmSync(path.join(here, 'icons'), { recursive: true, force: true });
+for (const icon of fs.readdirSync(path.join(here, 'icons'))) {
+  if (!ownIcons.includes(icon)) fs.rmSync(path.join(here, 'icons', icon));
+}
 
 for (const file of files) {
   let text = fs.readFileSync(path.join(land, file), 'utf8').replace(/\r\n/g, '\n');
@@ -67,13 +87,13 @@ for (const file of files) {
   if (/href(?:=|: )"\//.test(text.replace(/href(?:=|: )"\/(?=["#])/g, ''))) throw new Error(`${file} still links into quack.host`);
   // In an .astro file the line goes inside the frontmatter, which has to come first.
   text = file.endsWith('.astro') ? text.replace(/^---\n/, `---\n${note(file)}`) : note(file) + text;
-  const to = path.join(here, pages[file] ?? file);
+  const to = path.join(here, file);
   fs.mkdirSync(path.dirname(to), { recursive: true });
   fs.writeFileSync(to, text);
 }
 
-const icons = fs.readdirSync(path.join(land, 'icons'));
-fs.mkdirSync(path.join(here, 'icons'));
+const icons = fs.readdirSync(path.join(land, 'icons')).filter((icon) => !ownIcons.includes(icon));
+
 for (const icon of icons) {
   const text = fs.readFileSync(path.join(land, 'icons', icon), 'utf8').replace(/\r\n/g, '\n');
   fs.writeFileSync(path.join(here, 'icons', icon), text);

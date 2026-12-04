@@ -5,7 +5,7 @@ import alpinejs from "@astrojs/alpinejs";
 // https://astro.build/config
 export default defineConfig({
   site: "https://status.quack.host",
-  // As on quack.host, where the pages are copied from (land.mjs).
+  // As on quack.host, where the components are copied from (land.mjs).
   trailingSlash: "always",
   integrations: [alpinejs()],
   vite: {
@@ -16,7 +16,7 @@ export default defineConfig({
       // taken, the server stops rather than moving onto another site's.
       strictPort: true,
       // Service Status' figures come from api.quack.host, which answers
-      // only to pages on quack.host and status.quack.host. In dev the page
+      // only to pages on status.quack.host. In dev the page
       // asks the dev server, which asks the API: api.quack.host, or a copy
       // of the api repository running on this computer, to try a change to
       // both before either is deployed (STATUS_API=http://localhost:8080).

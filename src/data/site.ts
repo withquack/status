@@ -40,19 +40,8 @@ export const links = {
   discord: "https://discord.gg/asMbYVQkWA",
   /** Where the code of these sites is kept, in the open. */
   github: "https://github.com/withquack",
-  /**
-   * The figures on /service-status, from the api repository. It answers
-   * only to pages on quack.host and status.quack.host, which shows the same
-   * page; the dev server passes it through as /api/service-status/ (see
-   * astro.config.mjs).
-   */
-  statusApi: "https://api.quack.host/service-status",
-  /**
-   * HetrixTools' own status page: the way in when the figures do not
-   * arrive. To move to uptime.quack.host (design's plan for Service
-   * Status, step 8).
-   */
-  statusPage: "https://wl.hetrixtools.com/r/e8b1f3172d6e054d8bf49a3e03ed5358/",
+  /** Service Status: whether each machine is up, a site of its own (the status repository). */
+  status: "https://status.quack.host/",
 } as const;
 
 /**
@@ -101,7 +90,7 @@ export const footerNav: { title: string; items: NavItem[] }[] = [
     title: "Resources",
     items: [
       { label: "Guides & Tutorials", href: links.guides },
-      { label: "Service Status", href: "/" },
+      { label: "Service Status", href: links.status },
       { label: "Discord flock", href: links.discord },
       { label: "GitHub", href: links.github },
     ],

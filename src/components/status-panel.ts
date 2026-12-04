@@ -1,4 +1,3 @@
-// Copied from land (src/components/status-panel.ts) by land.mjs. Change it there, then run `node land.mjs`.
 /**
  * Service Status' words and figures, and what an opened machine shows:
  * its outages, how fast it answers and its load over the last 24 hours,

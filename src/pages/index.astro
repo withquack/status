@@ -1,5 +1,4 @@
 ---
-// Copied from land (src/pages/service-status.astro) by land.mjs. Change it there, then run `node land.mjs`.
 import Layout from "../layouts/layout.astro";
 import Box from "../components/box.astro";
 import CtaLink from "../components/cta-link.astro";
@@ -24,7 +23,7 @@ const machines = await machinesAtBuild();
  * The first two are screens of QuackPlane, and each row can open the
  * drawing of its screen where it stands, so the reader sees what to press
  * without leaving the page. The pictures and their colours are the ones
- * the home page uses for the same screens.
+ * quack.host's home page uses for the same screens.
  */
 const screenOf = (id: PlaneFeature["id"]) => {
   const feature = planeFeatures.find((item) => item.id === id)!;

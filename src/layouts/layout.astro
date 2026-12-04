@@ -14,12 +14,11 @@ import { site } from "../data/site";
 
 /**
  * land's layout (src/layouts/layout.astro there), with the footer copied
- * from land, so the page reads as it does on quack.host. Four things
+ * from land, so the page reads as it does on quack.host. Three things
  * differ. The navbar is this site's own (components/navbar.astro): its
- * left says Service Status, and its right flies home to quack.host. The
- * page is Service Status, which is at home on quack.host, so search
- * engines are pointed there. This site has no sitemap: its one page is
- * listed in quack.host's. And Umami counts it as a site of its own.
+ * left says Service Status, and its right flies home to quack.host. This
+ * site has no sitemap: it is one page, which the footer of every page on
+ * quack.host links to. And Umami counts it as a site of its own.
  */
 interface Props {
   /** Page name. The browser title becomes "QuackHost / {title}". */
@@ -33,7 +32,7 @@ interface Props {
 const { title, description, noindex = false } = Astro.props;
 
 const pageTitle = `${site.name} / ${title}`;
-const canonical = new URL("/service-status/", site.url);
+const canonical = new URL("/", Astro.site);
 const socialCard = new URL("/social-card.png", Astro.site);
 ---
 

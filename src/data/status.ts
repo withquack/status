@@ -1,11 +1,22 @@
-// Copied from land (src/data/status.ts) by land.mjs. Change it there, then run `node land.mjs`.
 /**
  * What api.quack.host/service-status answers with: every check on
  * HetrixTools' status page, grouped by the machine it is on, each machine
  * with its load from New Relic. A copy of ServiceStatus in the api
  * repository's src/status.ts; change the two together.
  */
-import { links } from "./site";
+
+/**
+ * The figures, from the api repository. It answers only to pages on
+ * status.quack.host; the dev server passes it through as
+ * /api/service-status/ (see astro.config.mjs).
+ */
+export const statusApi = "https://api.quack.host/service-status";
+
+/**
+ * HetrixTools' own status page: the way in when the figures do not arrive.
+ * To move to uptime.quack.host (design's plan for Service Status, step 8).
+ */
+export const statusPage = "https://wl.hetrixtools.com/r/e8b1f3172d6e054d8bf49a3e03ed5358/";
 
 export type State = "up" | "down" | "maintenance" | "paused";
 
@@ -67,18 +78,20 @@ export type Load = {
   sent: (number | null)[];
 };
 
-/** The id a machine's row has on the page, so /service-status/#teal opens teal. */
+/** The id a machine's row has on the page, so status.quack.host/#teal opens teal. */
 export const rowId = (name: string) => name.toLowerCase().replace(/[^a-z0-9.-]+/g, "-");
 
 /**
  * The machines as the API has them when the site is built, so the page is
  * drawn with a row for each, every box at its size, and the figures the
- * page fetches only fill them in. Empty if the API does not answer: the
- * rows are then added when the figures arrive.
+ * page fetches only fill them in. The API asks Cloudflare Pages to build
+ * the site again whenever its list of machines changes, so the rows are
+ * the ones the figures fill. Empty if the API does not answer: the rows
+ * are then added when the figures arrive.
  */
 export async function machinesAtBuild(): Promise<Machine[]> {
   // The same API the dev server passes the page's questions to (astro.config.mjs).
-  const source = process.env.STATUS_API ? `${process.env.STATUS_API}/service-status` : links.statusApi;
+  const source = process.env.STATUS_API ? `${process.env.STATUS_API}/service-status` : statusApi;
   try {
     const response = await fetch(source, { signal: AbortSignal.timeout(10_000) });
     if (!response.ok) return [];

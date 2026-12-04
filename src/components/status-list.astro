@@ -1,10 +1,8 @@
 ---
-// Copied from land (src/components/status-list.astro) by land.mjs. Change it there, then run `node land.mjs`.
 import Icon from "./icon.astro";
 import StatusRow from "./status-row.astro";
 import { forDevelopment } from "./status-panel";
-import { links } from "../data/site";
-import type { Machine } from "../data/status";
+import { statusPage, type Machine } from "../data/status";
 
 /**
  * Service Status' list: a row for every machine, and every check on none
@@ -41,7 +39,7 @@ const legend = [
   <noscript>
     <p class="max-w-[40rem] text-pretty text-secondary">
       The figures are fetched by JavaScript, so without it they are only on <a
-        href={links.statusPage}
+        href={statusPage}
         class="link">HetrixTools' own page</a
       >.
     </p>
@@ -154,8 +152,7 @@ const legend = [
 </style>
 
 <script>
-  import { links } from "../data/site";
-  import { rowId, type Machine, type ServiceStatus } from "../data/status";
+  import { rowId, statusApi, statusPage, type Machine, type ServiceStatus } from "../data/status";
   import {
     about,
     countedFrom,
@@ -178,9 +175,8 @@ const legend = [
     type Chart,
   } from "./status-panel";
 
-  // In dev the page asks the dev server, which asks api.quack.host: the API answers only to pages on quack.host and
-  // status.quack.host.
-  const api = import.meta.env.DEV ? "/api/service-status/" : links.statusApi;
+  // In dev the page asks the dev server, which asks api.quack.host: the API answers only to pages on status.quack.host.
+  const api = import.meta.env.DEV ? "/api/service-status/" : statusApi;
 
   const root = document.querySelector<HTMLElement>("[data-status]")!;
   const used = root.querySelector<HTMLElement>("[data-used]")!;
@@ -192,7 +188,7 @@ const legend = [
   const summary = document.querySelector<HTMLElement>("[data-status-summary]");
   // The answer and when the figures are from are under the page's title, above the list.
   const checked = document.querySelector<HTMLElement>("[data-checked]")!;
-  const hetrix = `<a href="${links.statusPage}" class="link">HetrixTools' own page</a>`;
+  const hetrix = `<a href="${statusPage}" class="link">HetrixTools' own page</a>`;
 
   /* ------------------------------------------------------------------
    * The rows

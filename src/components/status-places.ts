@@ -1,4 +1,3 @@
-// Copied from land (src/components/status-places.ts) by land.mjs. Change it there, then run `node land.mjs`.
 /**
  * A picture for each place HetrixTools checks from, beside its name under
  * "How fast it answers": a 16 by 16 tile drawn square by square, as the

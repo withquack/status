@@ -1,5 +1,4 @@
 ---
-// Copied from land (src/components/status-row.astro) by land.mjs. Change it there, then run `node land.mjs`.
 import Icon from "./icon.astro";
 import { about, panel } from "./status-panel";
 import { rowId, type Machine } from "../data/status";
@@ -23,7 +22,7 @@ import { rowId, type Machine } from "../data/status";
  * Its panel, what it shows opened, is drawn from the figures the API had
  * when the site was built, and kept out of sight (data-stale) until the
  * page has fresh ones: an old figure is never shown, but a row opened from
- * the address, as /service-status/#teal, already has its size in the
+ * the address, as status.quack.host/#teal, already has its size in the
  * first frame, and nothing under it moves when the figures arrive.
  */
 interface Props {
