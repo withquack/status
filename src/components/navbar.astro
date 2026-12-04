@@ -1,16 +1,20 @@
 ---
-// Copied from land (src/components/navbar.astro) by land.mjs. Change it there, then run `node land.mjs`.
 import GooseAvatar from "./goose-avatar.astro";
-import Icon from "./icon.astro";
 import Logo from "./logo.astro";
-import { links, nav } from "../data/site";
+import { links } from "../data/site";
 
-// Compare paths without their trailing slash, so "/pricing" and "/pricing/"
-// count as the same page.
-const normalise = (pathname: string) => pathname.replace(/\/+$/, "") || "/";
-const path = normalise(Astro.url.pathname);
-const isCurrent = (href: string) => normalise(href) === path;
-
+/**
+ * The navbar: land's (src/components/navbar.astro there), at the same sizes
+ * and in the same colours, but this site's own, so land.mjs leaves it be.
+ * Its left is this site: the goose and "Service Status", which lead to its
+ * one page. Its right is the ways out: "Fly home" to quack.host, then Log
+ * in, as on QuackVault.
+ *
+ * It does not carry quack.host's three links, as QuackVault's does not:
+ * "Service Status" and "QuackHost" are different widths, so the links would
+ * sit in different places on the two sites. The footer still leads to them.
+ * With nothing to list, a narrow screen has no menu either.
+ */
 const item =
   "flex h-12 items-center px-3 transition-colors duration-70 ease-productive hover:bg-layer focus-inset";
 // The two places to sign in. Each says what it is for, here in the menu
@@ -33,56 +37,56 @@ const signIns = [
 
 <header
   id="navbar"
-  x-data="{ menu: false, account: false }"
-  x-effect="document.documentElement.classList.toggle('overflow-hidden', menu)"
-  @keydown.escape.window="menu = false; account = false"
-  @click.outside="menu = false"
+  x-data="{ account: false }"
+  @keydown.escape.window="account = false"
   class="sticky top-0 z-50 bg-background text-primary"
 >
   <div class="mx-auto flex h-12 max-w-[99rem] items-stretch">
-    <!-- Menu button, shown on narrow screens -->
-    <button
-      type="button"
-      class:list={[item, "md:hidden"]}
-      aria-label="Menu"
-      aria-controls="mobile-menu"
-      aria-expanded="false"
-      :aria-expanded="menu"
-      @click="menu = !menu; account = false"
-    >
-      <span x-show="!menu" class="flex">
-        <Icon name="menu" size={24} />
-      </span>
-      <span x-show="menu" x-cloak class="flex">
-        <Icon name="close" size={24} />
-      </span>
-    </button>
-
-    <a href="https://quack.host/" id="nav-home" class:list={[item, "gap-3"]}>
+    <a href="/" id="nav-home" class:list={[item, "gap-3"]}>
       <Logo class="h-9 w-9" />
-      QuackHost
+      Service Status
     </a>
 
-    {/*
-      The link to the page being read looks like the others: the page's own
-      title says where the reader is, and a link that stays lit is one more
-      thing asking for attention. aria-current still tells a screen reader.
-    */}
-    <nav aria-label="Main" class="hidden md:flex">
-      {nav.map((link, index) => (
-        <a
-          href={link.href}
-          data-nav-key={index + 1}
-          aria-current={isCurrent(link.href) ? "page" : undefined}
-          class={item}
-        >
-          {link.label}
-        </a>
-      ))}
-    </nav>
+    <!--
+      Fly home: GooseQuack in flight on a tile of sky, drawn square by square
+      like the goose on the account button beside it, and heading left,
+      towards the front of the site. Pointed at, the wings come down: one
+      beat. The same tile as on QuackVault and the design site. Its measures
+      are the account button's: 8px each side of the tile alone, and 12px
+      before the words, which show from 672px, as "Log in" does.
+    -->
+    <a
+      href="https://quack.host/"
+      class:list={[item, "group ml-auto gap-3 pl-2 pr-2 md:pl-3"]}
+      aria-label="Fly home to quack.host"
+    >
+      <span class="hidden md:inline">Fly home</span>
+      <svg
+        viewBox="0 0 16 16"
+        width="32"
+        height="32"
+        shape-rendering="crispEdges"
+        aria-hidden="true"
+        class="flex-none"
+      >
+        <rect width="16" height="16" fill="#00539a"></rect>
+        <path fill="#fff" d="M3 6h2v2H3zM5 7h2v1H5zM7 7h6v3H7zM13 7h1v1h-1z"></path>
+        <rect x="3" y="6" width="1" height="1" fill="#161616"></rect>
+        <rect x="1" y="7" width="2" height="1" fill="#ff9c20"></rect>
+        <rect x="12" y="10" width="2" height="1" fill="#ff9c20"></rect>
+        <path
+          class="group-hover:invisible group-focus-visible:invisible"
+          fill="#e0e0e0"
+          d="M9 3h2v1H9zM8 4h3v3H8z"></path>
+        <path
+          class="invisible group-hover:visible group-focus-visible:visible"
+          fill="#e0e0e0"
+          d="M8 10h3v3H8zM9 13h2v1H9z"></path>
+      </svg>
+    </a>
 
     <!-- Account menu -->
-    <div class="relative ml-auto flex" @click.outside="account = false">
+    <div class="relative flex" @click.outside="account = false">
       <button
         type="button"
         id="account-button"
@@ -92,7 +96,7 @@ const signIns = [
         aria-controls="account-menu"
         aria-expanded="false"
         :aria-expanded="account"
-        @click="account = !account; menu = false"
+        @click="account = !account"
       >
         <span class="hidden md:inline">Log in</span>
         <GooseAvatar />
@@ -120,40 +124,15 @@ const signIns = [
       </div>
     </div>
   </div>
-
-  <!--
-    The menu on a narrow screen, drawn as QuackVault's is: the whole screen
-    under the navigation, rows 48px tall, and the current page marked with
-    the lighter fill and the orange rail. The page behind does not scroll
-    while it is open.
-  -->
-  <nav
-    id="mobile-menu"
-    aria-label="Main menu"
-    x-show="menu"
-    x-cloak
-    x-transition.opacity.duration.110ms
-    class="absolute inset-x-0 top-full h-[calc(100dvh-3rem)] overflow-y-auto bg-background md:hidden"
-  >
-    {nav.map((link) => (
-      <a
-        href={link.href}
-        aria-current={isCurrent(link.href) ? "page" : undefined}
-        class="flex min-h-12 items-center px-4 text-secondary transition-colors duration-70 ease-productive hover:bg-layer hover:text-primary focus-inset aria-[current=page]:bg-layer aria-[current=page]:text-primary aria-[current=page]:shadow-[inset_1px_0_0_var(--color-brand)]"
-      >
-        {link.label}
-      </a>
-    ))}
-  </nav>
 </header>
 
 <script>
   import { links } from "../data/site";
 
   /*
-   * Single-key shortcuts:
-   *   0      home
-   *   1-9    the header links, in order
+   * Single-key shortcuts, the same keys as on quack.host, less the number
+   * keys for header links this strip does not carry:
+   *   0      home: Service Status
    *   L      open or close the account menu
    *   C      client portal
    *   Q      QuackPlane
@@ -193,12 +172,6 @@ const signIns = [
 
     if (key === "0") {
       document.getElementById("nav-home")?.click();
-    } else if (/^[1-9]$/.test(key)) {
-      const link = document.querySelector<HTMLElement>(
-        `[data-nav-key="${key}"]`,
-      );
-      if (!link) return;
-      link.click();
     } else if (key === "l") {
       accountButton?.click();
     } else if (key === "c") {

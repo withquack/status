@@ -1,8 +1,7 @@
 ---
 // Copied from land (src/components/status-row.astro) by land.mjs. Change it there, then run `node land.mjs`.
 import Icon from "./icon.astro";
-import { panel } from "./status-panel";
-import { machineWhere } from "../data/machines";
+import { about, panel } from "./status-panel";
 import { rowId, type Machine } from "../data/status";
 
 /**
@@ -11,8 +10,10 @@ import { rowId, type Machine } from "../data/status";
  * in. Without a machine it is the pattern for one the site was built
  * without, inside a <template>.
  *
- * The row is 116px tall closed, its hairline included: 15 + 24 + 8 + 24 +
- * 8 + 20 + 16, plus the line, so the rows under it stay on whole pixels.
+ * The row is 116px tall closed: 16 + 24 + 8 + 24 + 8 + 20 + 16, so the
+ * rows under it stay on whole pixels. A row with another showing above it
+ * has the hairline between them at its top, and gives the line its pixel
+ * back from its padding: 1 + 15 (status-list.astro).
  *
  * Its last line says, on the left, since when it is down, or back up after
  * an outage, and on the right its uptime. Pointing at a day's bar reads
@@ -31,8 +32,8 @@ interface Props {
 
 const { machine } = Astro.props;
 const name = machine?.name ?? "";
-// Where a machine of ours is (src/data/machines.ts); a site has no place of its own.
-const where = machineWhere[name.toLowerCase()] ?? "";
+// Where a machine of ours is and whether it is a test machine, or that a site is internal.
+const where = about(name);
 
 // Figures in a shape this page does not know, as from an API older or newer than it, leave the panel empty for the
 // page to draw: the site still builds.
@@ -47,18 +48,18 @@ try {
 <details
   id={name ? rowId(name) : undefined}
   data-machine={name}
-  class="group border-t border-subtle bg-layer"
+  class="group bg-layer"
 >
-  <summary class="block cursor-pointer list-none px-4 pb-4 pt-[calc(1rem-1px)] transition-colors duration-70 ease-productive hover:bg-layer-hover focus-inset [&::-webkit-details-marker]:hidden">
+  <summary class="block cursor-pointer list-none px-4 pb-4 pt-4 transition-colors duration-70 ease-productive hover:bg-layer-hover focus-inset [&::-webkit-details-marker]:hidden">
     <span data-lines class="block">
     <span class="flex h-6 items-center gap-3">
-      <!-- The name, then where the machine is; when the line is short of room, the place gives way first. -->
+      <!-- The name, then what and where the machine is; when the line is short of room, that gives way first. -->
       <span class="flex min-w-0 flex-1 items-baseline gap-2">
         <span data-name class="min-w-0 truncate type-heading-02">
           {name}
         </span>
         <span data-where class="min-w-0 shrink-[100] truncate type-body-01 text-secondary">
-          {where}
+          {where.city}<span data-country class="max-md:hidden">{where.country}</span>
         </span>
       </span>
       <span data-state class="invisible h-6"></span>

@@ -1,7 +1,7 @@
 // Copies Service Status from land (quack.host) into src, so status.quack.host shows the same page from the same
 // files: the page itself, everything it imports, the stylesheet and the pictures. They live in land; change them
 // there, then run this: `node land.mjs`, or `node land.mjs <path to land>`. Each copy starts with a line saying where
-// it came from. The layout and the 404 page are this site's own, and what they import is copied too.
+// it came from. The layout, the navbar and the 404 page are this site's own, and what they import is copied too.
 //
 // The files are found by following imports from the page, so a file land adds or drops comes or goes with the next
 // run. The drawing code in src/art is design's, copied by design.mjs, and is left alone.
@@ -17,7 +17,7 @@ const here = path.resolve('src');
 // The page, which is this site's home page, and the route that draws its pictures.
 const pages = { 'pages/service-status.astro': 'pages/index.astro' };
 const entries = ['pages/service-status.astro', 'pages/art/[name].svg.ts'];
-const own = ['layouts/layout.astro', 'pages/404.astro'];
+const own = ['layouts/layout.astro', 'components/navbar.astro', 'pages/404.astro'];
 // The pictures the layout, the logo and the QuackPlane drawing take from the site's root, and their caching rules.
 const assets = ['mascot.svg', 'mascot.png', 'mascot-min.png', 'social-card.png', '_headers'];
 

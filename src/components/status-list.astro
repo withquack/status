@@ -1,6 +1,8 @@
 ---
 // Copied from land (src/components/status-list.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import Icon from "./icon.astro";
 import StatusRow from "./status-row.astro";
+import { forDevelopment } from "./status-panel";
 import { links } from "../data/site";
 import type { Machine } from "../data/status";
 
@@ -11,14 +13,20 @@ import type { Machine } from "../data/status";
  * for when the page opens, and again every minute while it is in view,
  * and fill boxes that were drawn at their size, so nothing moves when they
  * arrive. A machine the site was built without gets a row of its own at
- * the end when the figures arrive. What a row shows opened is drawn by
- * status-panel.ts.
+ * the end of its list when the figures arrive. What a row shows opened is
+ * drawn by status-panel.ts.
+ *
+ * What customers rely on comes first; what we develop on, as teal and
+ * livery, is a list of its own under "For development". A search over both
+ * hides the rows whose name and place do not hold what is typed.
  */
 interface Props {
   machines: Machine[];
 }
 
 const { machines } = Astro.props;
+const used = machines.filter((machine) => !forDevelopment(machine.name));
+const developing = machines.filter((machine) => forDevelopment(machine.name));
 
 /** What each day's bar means, in the colours the script gives it. */
 const legend = [
@@ -53,9 +61,38 @@ const legend = [
       matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener("change", measure, { once: true });
     })();
   </script>
-  <div data-list class="mt-6">
-    {machines.map((machine) => <StatusRow machine={machine} />)}
+  <!--
+    The search, as QuackPlane's: a well of 48px on the layer's fill, its
+    icon and words in secondary text, its focus ring inside its edge.
+  -->
+  <div class="relative mt-6">
+    <Icon name="search" size={16} class="pointer-events-none absolute left-4 top-4 text-secondary" />
+    <input
+      data-search
+      type="search"
+      aria-label="Search by name or place"
+      placeholder="Search by name or place"
+      autocomplete="off"
+      spellcheck="false"
+      enterkeyhint="search"
+      class="block h-12 w-full bg-layer pl-11 pr-4 type-body-02 text-primary transition-colors duration-70 ease-productive placeholder:text-secondary hover:bg-layer-hover focus-inset [&::-webkit-search-cancel-button]:appearance-none"
+    />
   </div>
+
+  <div data-list data-used class="mt-2">
+    {used.map((machine) => <StatusRow machine={machine} />)}
+  </div>
+  <p data-none aria-live="polite" class="mt-4 text-secondary" hidden></p>
+
+  <section data-developing class="mt-8" hidden={developing.length === 0}>
+    <h2 class="type-heading-02">For development</h2>
+    <p class="mt-1 type-body-01 text-secondary">
+      Where QuackPlane is designed and tried out. No customer's server depends on them.
+    </p>
+    <div data-list data-developing-list class="mt-4">
+      {developing.map((machine) => <StatusRow machine={machine} />)}
+    </div>
+  </section>
   <script is:inline>
     // A row named in the address is open from the first frame.
     (function () {
@@ -79,16 +116,21 @@ const legend = [
 
 <style>
   /*
-   * Lines only between rows: the list's own edges are its fill, as a
-   * surface's are. The first row has no line above it, so it takes the
-   * line's pixel back into its padding and stays 116px.
+   * Lines only between the rows that show: the list's own edges are its
+   * fill, as a surface's are. A row with a showing row above it has the
+   * line at its top and gives its pixel back from its padding, so it stays
+   * 116px; a row the search does not find is not shown.
    */
-  [data-list] > :global(details:first-of-type) {
-    border-top-width: 0;
+  [data-list] > :global(details:not([hidden], [data-unmatched]) ~ details) {
+    border-top: 1px solid var(--border-color-subtle);
   }
 
-  [data-list] > :global(details:first-of-type > summary) {
-    padding-top: 1rem;
+  [data-list] > :global(details:not([hidden], [data-unmatched]) ~ details > summary) {
+    padding-top: calc(1rem - 1px);
+  }
+
+  [data-list] > :global(details[data-unmatched]) {
+    display: none;
   }
 
   /* Where the browser supports it, ease a row open and closed, as the answers under Questions do. */
@@ -113,10 +155,11 @@ const legend = [
 
 <script>
   import { links } from "../data/site";
-  import { machineWhere } from "../data/machines";
   import { rowId, type Machine, type ServiceStatus } from "../data/status";
   import {
+    about,
     countedFrom,
+    forDevelopment,
     minute,
     panel,
     percent,
@@ -140,7 +183,11 @@ const legend = [
   const api = import.meta.env.DEV ? "/api/service-status/" : links.statusApi;
 
   const root = document.querySelector<HTMLElement>("[data-status]")!;
-  const list = root.querySelector<HTMLElement>("[data-list]")!;
+  const used = root.querySelector<HTMLElement>("[data-used]")!;
+  const developing = root.querySelector<HTMLElement>("[data-developing-list]")!;
+  const developingGroup = root.querySelector<HTMLElement>("[data-developing]")!;
+  const search = root.querySelector<HTMLInputElement>("[data-search]")!;
+  const none = root.querySelector<HTMLElement>("[data-none]")!;
   const pattern = root.querySelector<HTMLTemplateElement>("template[data-row]")!;
   const summary = document.querySelector<HTMLElement>("[data-status-summary]");
   // The answer and when the figures are from are under the page's title, above the list.
@@ -151,14 +198,19 @@ const legend = [
    * The rows
    * ---------------------------------------------------------------- */
 
-  function rowFor(machine: Machine, index: number) {
-    let row = list.querySelector<HTMLDetailsElement>(`details[data-machine="${CSS.escape(machine.name)}"]`);
+  /** The machine's row, made from the pattern if the site was built without it, at its place in its group's list. */
+  function rowFor(machine: Machine, list: HTMLElement, index: number) {
+    let row = root.querySelector<HTMLDetailsElement>(`details[data-machine="${CSS.escape(machine.name)}"]`);
     if (!row) {
       row = (pattern.content.firstElementChild as HTMLDetailsElement).cloneNode(true) as HTMLDetailsElement;
       row.id = rowId(machine.name);
       row.dataset.machine = machine.name;
       row.querySelector("[data-name]")!.textContent = machine.name;
-      row.querySelector("[data-where]")!.textContent = machineWhere[machine.name.toLowerCase()] ?? "";
+      const words = about(machine.name);
+      const where = row.querySelector("[data-where]")!;
+      const country = where.querySelector("[data-country]")!;
+      country.textContent = words.country;
+      where.replaceChildren(words.city, country);
       if (location.hash.slice(1) === row.id) row.open = true;
     }
     if (list.children[index] !== row) list.insertBefore(row, list.children[index] ?? null);
@@ -317,9 +369,9 @@ const legend = [
   }
 
   // On a touch screen a press reads the day under it before the finger moves.
-  list.addEventListener("pointerdown", pointAtDay);
+  root.addEventListener("pointerdown", pointAtDay);
 
-  list.addEventListener("pointermove", (event) => {
+  root.addEventListener("pointermove", (event) => {
     if (pointAtDay(event)) return;
     const plot = (event.target as Element).closest?.("[data-plot]");
     const figure = plot?.closest("[data-chart]");
@@ -330,7 +382,7 @@ const legend = [
     point(figure, Math.round(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * steps));
   });
 
-  list.addEventListener(
+  root.addEventListener(
     "pointerleave",
     (event) => {
       const target = event.target as Element;
@@ -351,14 +403,17 @@ const legend = [
   }
 
   function sentence(status: ServiceStatus) {
-    const all = status.machines;
+    // What customers rely on: what we develop on is listed apart, and left out here.
+    const all = status.machines.filter((machine) => !forDevelopment(machine.name));
     const down = all.filter((machine) => machine.state === "down");
     const maintenance = all.filter((machine) => machine.state === "maintenance");
     if (down.length) return `${names(down, all.length)} ${down.length === 1 ? "is" : "are"} down.`;
     if (maintenance.length) {
       return `${names(maintenance, all.length)} ${maintenance.length === 1 ? "is" : "are"} in maintenance.`;
     }
-    if (all.length && all.every((machine) => machine.state === "up")) return "Everything is up.";
+    if (all.length && all.every((machine) => machine.state === "up")) {
+      return status.machines.every((machine) => machine.state === "up") ? "Everything is up." : "Everything customers rely on is up.";
+    }
     return "Everything that is checked is up.";
   }
 
@@ -387,7 +442,7 @@ const legend = [
     if (!status) {
       if (summary) summary.textContent = "The figures did not arrive.";
       checked.innerHTML = `${hetrix} has them too.`;
-      list.querySelectorAll<HTMLElement>("[data-panel][data-stale]").forEach((box) => {
+      root.querySelectorAll<HTMLElement>("[data-panel][data-stale]").forEach((box) => {
         box.innerHTML = `<p class="text-secondary">No figures.</p>`;
         delete box.dataset.stale;
       });
@@ -407,17 +462,52 @@ const legend = [
 
     drawNotice(status);
     const shown = new Set<Element>();
-    status.machines.forEach((machine, index) => {
-      const row = rowFor(machine, index);
+    const counts = new Map<HTMLElement, number>();
+    status.machines.forEach((machine) => {
+      const list = forDevelopment(machine.name) ? developing : used;
+      const index = counts.get(list) ?? 0;
+      counts.set(list, index + 1);
+      const row = rowFor(machine, list, index);
       row.hidden = false;
       shown.add(row);
       fillRow(row, machine);
       fillPanel(row, machine);
     });
-    list.querySelectorAll<HTMLElement>("details[data-machine]").forEach((row) => {
+    root.querySelectorAll<HTMLElement>("details[data-machine]").forEach((row) => {
       if (!shown.has(row)) row.hidden = true;
     });
+    find();
   }
+
+  /* ------------------------------------------------------------------
+   * The search: a row shows while its name or its place holds what is
+   * typed, in any case. For development's heading shows while a row of it
+   * does; when nothing is found, a line says so where the rows were.
+   * ---------------------------------------------------------------- */
+
+  const showing = (row: Element) => !row.hasAttribute("hidden") && !row.hasAttribute("data-unmatched");
+
+  function find() {
+    const typed = search.value.trim();
+    const words = typed.toLowerCase();
+    let found = 0;
+    root.querySelectorAll<HTMLElement>("details[data-machine]").forEach((row) => {
+      const text = `${row.dataset.machine} ${row.querySelector("[data-where]")?.textContent ?? ""}`.toLowerCase();
+      row.toggleAttribute("data-unmatched", Boolean(words) && !text.includes(words));
+      if (showing(row)) found++;
+    });
+    developingGroup.hidden = ![...developing.children].some(showing);
+    none.hidden = !words || found > 0;
+    none.textContent = none.hidden ? "" : `No machine or site has “${typed}” in its name or place.`;
+  }
+
+  search.addEventListener("input", find);
+  // Escape empties the search, as it does in a browser that clears a search field itself.
+  search.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !search.value) return;
+    search.value = "";
+    find();
+  });
 
   async function ask() {
     asked = Date.now();

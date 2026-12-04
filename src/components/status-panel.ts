@@ -10,6 +10,7 @@
  * it out of sight until the page has fresh figures), and in the page,
  * from the figures it fetches (status-list.astro).
  */
+import { forDevelopment as developedOn, machineWhere } from "../data/machines";
 import type { Check, Load, Machine, State } from "../data/status";
 import { placeTile } from "./status-places";
 
@@ -19,6 +20,22 @@ export const states: Record<State, { label: string; tag: string }> = {
   maintenance: { label: "Maintenance", tag: "bg-blue-70 text-blue-20" },
   paused: { label: "Not checked", tag: "bg-gray-70 text-gray-10" },
 };
+
+/**
+ * What we develop on, as teal and livery: anyone may open it, but no customer's server depends on it. Listed apart,
+ * under "For development", and left out of the line that says whether everything customers rely on is up.
+ */
+export const forDevelopment = (name: string) => developedOn.includes(name.toLowerCase());
+
+/**
+ * What a row says beside its name: where a machine of ours is; a site says nothing. The country is apart, as
+ * `country`, for the row to leave out on a phone, where the line has room for the city only.
+ */
+export function about(name: string) {
+  const where = machineWhere[name.toLowerCase()] ?? "";
+  const comma = where.lastIndexOf(", ");
+  return comma === -1 ? { city: where, country: "" } : { city: where.slice(0, comma), country: where.slice(comma) };
+}
 
 /** As Tag (tag.astro): a pill, here in a state's colours. */
 export const tagClass = (state: State) =>
