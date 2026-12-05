@@ -6,4 +6,4 @@ export const machineWhere: Record<string, string> = {
   "teal": "Frankfurt, Germany",
 };
 
-export const forDevelopment: string[] = ["teal", "livery.quack.host"];
+export const forDevelopment: string[] = ["teal"];
