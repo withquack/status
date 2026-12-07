@@ -8,9 +8,11 @@
 # Read only role. Both are the keys api.quack.host has in fly secrets.
 #
 # Then commit the two wrangler.toml files, now with the database's ID, and push: Cloudflare Pages builds
-# status.quack.host with the function bound to the database. To deploy the tally on every push to main too, connect
-# this repository in the dashboard (Workers & Pages > status-tally > Settings > Builds), with the deploy command
-# `npx wrangler deploy -c tally/wrangler.toml`.
+# status.quack.host with the function bound to the database. So that a push to main deploys the tally too, connect this
+# repository in the dashboard (Workers & Pages > status-tally > Settings > Builds): branch main, deploy command
+# `npx wrangler deploy -c tally/wrangler.toml`, no build command, the repository's root as its path, build watch path
+# `tally/*`, and no builds for other branches. The dashboard then offers to rename the wrangler.toml beside
+# package.json to status-tally: leave it, as that one is the Pages project's.
 set -euo pipefail
 export WRANGLER_SEND_METRICS=false
 cd "$(dirname "$0")/.."
