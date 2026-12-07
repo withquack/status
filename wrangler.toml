@@ -3,6 +3,9 @@
 #
 # This file is the Pages project's settings for the function, in place of the dashboard's: its D1 binding and its
 # compatibility date. The build command, the branch and the deploy hook stay in the dashboard.
+#
+# Its name is the Pages project's. The tally's git builds (status-tally > Settings > Build) offer to rename it to
+# status-tally: leave it, as the tally's own settings are in tally/wrangler.toml.
 name = "status"
 pages_build_output_dir = "./dist"
 compatibility_date = "2026-12-01"
