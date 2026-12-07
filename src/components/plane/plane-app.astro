@@ -409,7 +409,7 @@ const rest = (index: number, room: number) => index >= room && "rest";
                       <div class="panel-head">
                         <span>Invite someone</span>
                         <span class="count">
-                          They sign in with their own account
+                          They log in with their own account
                         </span>
                       </div>
                       <div class="invite-form">
@@ -1753,6 +1753,22 @@ const rest = (index: number, room: number) => index >= room && "rest";
   .crop .stage {
     aspect-ratio: 16 / 10;
     height: auto;
+  }
+
+  /*
+   * The close-up's box is 16:10 rounded up to 4px, so what is under it
+   * starts on a whole screen pixel at 125%. Its width is its column's, so
+   * the picture is the container it measures itself against.
+   */
+  @supports (height: round(up, 1cqi, 4px)) {
+    .plane.crop {
+      container-type: inline-size;
+    }
+
+    .crop .stage {
+      aspect-ratio: auto;
+      height: round(up, 100cqi * 10 / 16, 4px);
+    }
   }
 
   .crop .canvas {

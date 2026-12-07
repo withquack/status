@@ -14,10 +14,26 @@ interface Props {
   alt?: string;
   /** Load straight away; use for images visible when the page opens. */
   eager?: boolean;
+  /**
+   * Keep the picture on the pixel grid: its box is a whole multiple of
+   * 4px tall at whatever width it is drawn, the drawing standing on the
+   * box's bottom edge, so whatever is under it starts on a whole screen
+   * pixel at 125% (design.md, Behavior). For a picture whose width its
+   * class sets (`w-full`, `w-28`), which then goes on a box around it; a
+   * picture whose height is set, as in a Box, is on the grid already.
+   */
+  snap?: boolean;
   class?: string;
 }
 
-const { name, width, alt = "", eager = false, class: className } = Astro.props;
+const {
+  name,
+  width,
+  alt = "",
+  eager = false,
+  snap = false,
+  class: className,
+} = Astro.props;
 const art = scenes[name]();
 // Whole numbers: the attributes only take integers.
 const scale = (width ?? art.width) / art.width;
@@ -25,12 +41,54 @@ const renderedWidth = Math.round(art.width * scale);
 const renderedHeight = Math.round(art.height * scale);
 ---
 
-<img
-  src={`/art/${name}.svg`}
-  alt={alt}
-  width={renderedWidth}
-  height={renderedHeight}
-  loading={eager ? "eager" : "lazy"}
-  decoding="async"
-  class={className}
-/>
+{
+  snap ? (
+    <span class:list={["snap", className]} style={`--ratio: ${art.height / art.width}`}>
+      <img
+        src={`/art/${name}.svg`}
+        alt={alt}
+        width={renderedWidth}
+        height={renderedHeight}
+        loading={eager ? "eager" : "lazy"}
+        decoding="async"
+      />
+    </span>
+  ) : (
+    <img
+      src={`/art/${name}.svg`}
+      alt={alt}
+      width={renderedWidth}
+      height={renderedHeight}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      class={className}
+    />
+  )
+}
+
+<style>
+  /*
+   * The box takes the width the page gives it, and is the container the
+   * picture measures itself against. The picture is that wide, and as
+   * tall as the drawing at that width, rounded up to 4px. A browser that
+   * cannot round draws it as tall as the drawing.
+   */
+  .snap {
+    display: block;
+    container-type: inline-size;
+  }
+
+  .snap img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  @supports (height: round(up, 1cqi, 4px)) {
+    .snap img {
+      height: round(up, 100cqi * var(--ratio), 4px);
+      object-fit: contain;
+      object-position: bottom;
+    }
+  }
+</style>

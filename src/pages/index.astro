@@ -50,6 +50,18 @@ const next = [
     href: links.discord,
   },
 ];
+
+/*
+ * The table, as the terms' tables and design's Table draw it: a hairline
+ * above each row and one under the last. Each is the row's own, and the
+ * row gives that pixel back from its padding, so every row is a whole
+ * multiple of 4px tall and at 125% each line falls on a whole screen pixel.
+ * The borders are separate, since a collapsed one is split between two
+ * rows. On a phone a row is a block and draws its own lines; from 672px,
+ * where it is a table row, its cells draw them.
+ */
+const cell =
+  "md:table-cell md:border-t md:border-subtle md:px-6 md:pb-6 md:pt-[calc(1.5rem-1px)] md:align-top md:in-[tr:last-child]:border-b md:in-[tr:last-child]:pb-[calc(1.5rem-1px)]";
 ---
 
 <Layout
@@ -113,7 +125,7 @@ const next = [
     title="If we are up and your server is not"
     lead="Then the cause is on the server itself."
   >
-    <table class="w-full border-collapse border-b border-subtle text-left">
+    <table class="w-full border-separate border-spacing-0 text-left">
       <thead class="sr-only md:not-sr-only">
         <tr class="bg-layer-02">
           <th scope="col" class="px-6 py-4 type-heading-01 md:w-[22%]">
@@ -126,14 +138,11 @@ const next = [
       </thead>
       <tbody>
         {next.map((item, index) => (
-          <tr class="block border-t border-subtle bg-layer px-4 py-5 md:table-row md:p-0">
-            <th
-              scope="row"
-              class="block type-heading-02 md:table-cell md:px-6 md:py-6 md:align-top"
-            >
+          <tr class="block border-t border-subtle bg-layer px-4 pb-5 pt-[calc(1.25rem-1px)] last:border-b last:pb-[calc(1.25rem-1px)] md:table-row md:border-0 md:p-0">
+            <th scope="row" class:list={[cell, "block type-heading-02"]}>
               {index + 1}. {item.where}
             </th>
-            <td class="mt-1 block text-secondary md:mt-0 md:table-cell md:px-6 md:py-6 md:align-top">
+            <td class:list={[cell, "mt-1 block text-secondary md:mt-0"]}>
               <span class="block max-w-[42.5rem] text-pretty">
                 {item.text}
                 {item.href && (

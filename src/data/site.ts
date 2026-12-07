@@ -62,6 +62,16 @@ export const goose = {
   tagline: "terrible emojis by @superchlorine",
 } as const;
 
+/**
+ * The link cards quack.host's pages name in their head (og:image), drawn
+ * from src/art/cards.ts when the site is built, at /cards/<name>.png. The
+ * hardware page has its own picture, and so its own card; every other page
+ * takes the site's, the island.
+ */
+export const linkCards = ["quack-host", "hardware"] as const;
+
+export type LinkCard = (typeof linkCards)[number];
+
 export interface NavItem {
   label: string;
   href: string;

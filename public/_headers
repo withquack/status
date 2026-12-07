@@ -8,9 +8,12 @@
 /_astro/*
   Cache-Control: public, max-age=31536000, immutable
 
-# The pictures keep their names, so they are kept for a day, and an older
-# copy may be shown while a fresh one is fetched.
+# The pictures and link cards keep their names, so they are kept for a
+# day, and an older copy may be shown while a fresh one is fetched.
 /art/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/cards/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 /mascot.svg

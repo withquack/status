@@ -7,7 +7,9 @@ import path from 'node:path';
 const from = path.resolve(process.argv[2] ?? '../design', 'src/art');
 const to = path.resolve('src/art');
 
-const files = ['voxel.ts', 'kit.ts', 'scenes.ts'];
+// The renderer, its pieces and scenes, and what draws the link card from them: cards.ts, and letters.ts, which sets
+// the name on the card in Plex.
+const files = ['voxel.ts', 'kit.ts', 'scenes.ts', 'cards.ts', 'letters.ts'];
 
 fs.mkdirSync(to, { recursive: true });
 for (const file of files) {

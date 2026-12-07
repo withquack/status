@@ -6,6 +6,11 @@
 import type { APIRoute, GetStaticPaths } from "astro";
 import { scenes, type SceneName } from "../../art/scenes";
 
+// Said here as well as by the site's output, because the drawings that copy
+// this route draw their pages on request: without it, they would draw every
+// image on request too.
+export const prerender = true;
+
 export const getStaticPaths: GetStaticPaths = () =>
   Object.keys(scenes).map((name) => ({ params: { name } }));
 

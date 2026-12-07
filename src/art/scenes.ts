@@ -4,10 +4,16 @@
  * together from the kit, and is served as an image at /art/<name>.svg.
  */
 import {
+  barrier,
   bubble,
   chest,
+  coins,
+  cone,
   container,
   countdown,
+  crane,
+  desk,
+  door,
   flag,
   floating,
   flower,
@@ -15,21 +21,35 @@ import {
   goose,
   ground,
   house,
+  ice,
   kinds,
+  lighthouse,
   longship,
   mailbox,
+  openChest,
+  padlock,
   pickaxe,
   rack,
   robot,
   rocket,
   shield,
+  storm,
   sword,
   tiles,
+  toolbox,
   topOf,
   treasure,
   tree,
+  zzz,
 } from "./kit";
-import { BLOCK, Scene, type Art, type BlockKind } from "./voxel";
+import {
+  BLOCK,
+  Scene,
+  type Art,
+  type BlockKind,
+  type Frame,
+  type Vec,
+} from "./voxel";
 
 const lawn = (layout: string[]) =>
   ground(layout, { g: { kind: "grass" }, d: { kind: "grassDark" } });
@@ -436,34 +456,290 @@ function containers(): Scene {
  * livery.ts), and QuackVault's tile for QuackPlane's guides framed.
  */
 export function plane(): Scene {
-  const scene = new Scene().blocks(
-    floating(["..ggg.", ".ggggg", "gggggg", "gggggg", ".gggg.", "..gg.."], 3),
-  );
-  rack(scene, [9, 1.5, topOf()], 3);
-  goose(scene, [1.5, 9, topOf()], { facing: "right", wears: "headset" });
+  const scene = new Scene().blocks(isle());
+  rack(scene, rackAt, 3);
+  goose(scene, gooseAt, { facing: "right", wears: "headset" });
+  return scene;
+}
+
+/** The island a server stands on, where its rack stands, and where the goose does. */
+const isle = () =>
+  floating(["..ggg.", ".ggggg", "gggggg", "gggggg", ".gggg.", "..gg.."], 3);
+const rackAt: Vec = [9, 1.5, topOf()];
+const gooseAt: Vec = [1.5, 9, topOf()];
+
+/* ------------------------------------------------------------------ */
+/* Moments: a server's island, in each state it can be in              */
+/* ------------------------------------------------------------------ */
+
+/** No server yet: a pad laid where the rack will stand, and a flag planted on it. */
+function plot(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  scene.box([8.5, 1, top], [7, 6, 0.5], kinds.concrete, { outlined: true });
+  // Its two near edges, marked in yellow.
+  for (let mark = 0; mark < 3; mark++) {
+    scene
+      .patchTop([9.2 + mark * 2.2, 6.2, top + 0.5], 1.2, 0.5, "#f1c21b")
+      .patchTop([14.7, 1.5 + mark * 1.9, top + 0.5], 0.5, 1.2, "#f1c21b");
+  }
+  flag(scene, [11.5, 3.5, top + 0.5]);
+  goose(scene, gooseAt, { facing: "right", wears: "headset" });
+  return scene;
+}
+
+/** Being set up: two units stand, a crane lowers the third, and the goose is in its hard hat. */
+function setup(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, rackAt, 2, "off");
+  crane(scene, [17.5, 3.4, top], {
+    height: 13,
+    reach: 6.5,
+    drop: 2.2,
+    load: ([x, y, z]) => rack(scene, [x - 3, y - 2.5, z - 3], 1, "off"),
+  });
+  goose(scene, gooseAt, { facing: "right", wears: "hardHat" });
+  cone(scene, [17, 11, top]);
+  return scene;
+}
+
+/** Stopped: the lights are off, and the goose is asleep beside the rack. */
+function stopped(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, rackAt, 3, "off");
+  goose(scene, [1.5, 10.5, top], { facing: "right", pose: "asleep" });
+  zzz(scene, [7.4, 12.5, top + 4.4]);
+  return scene;
+}
+
+/** Crashed: red lights, a unit out of line, smoke, and the goose has seen it. */
+function crashed(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  const [x, y] = rackAt;
+  rack(scene, [x, y, top], 1, "fault");
+  rack(scene, [x, y + 1.2, top + 3], 1, "fault");
+  rack(scene, [x, y, top + 6], 1, "fault");
+  // Smoke, thinning as it rises.
+  const smoke = { top: "#a8a8a8", left: "#8d8d8d", right: "#6f6f6f" };
+  scene
+    .box([x + 1, y + 1, top + 9.3], [2, 2, 2], smoke)
+    .box([x + 2.9, y + 1.5, top + 11.5], [1.5, 1.5, 1.5], smoke)
+    .box([x + 4.6, y + 1.2, top + 12.8], [1, 1, 1], smoke);
+  goose(scene, gooseAt, { facing: "right", wears: "headset" });
+  bubble(scene, [5.2, 12.6, top + 11.6], {
+    says: "!",
+    size: [5, 3.8],
+    tail: 3,
+  });
+  return scene;
+}
+
+/** Suspended: the rack is dark and padlocked behind a barrier, and a guard stands by. */
+function suspended(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  const [x, y] = rackAt;
+  rack(scene, rackAt, 3, "off");
+  padlock(scene, [x + 1.5, y + 5, top + 3.4]);
+  barrier(scene, [6, 8.2, top], { length: 13 });
+  goose(scene, [1.5, 11, top], { facing: "right", wears: "guard" });
+  return scene;
+}
+
+/** Archived: winter on the island, the rack kept in a block of ice, the goose in a scarf. */
+function archived(): Scene {
+  const blocks = isle();
+  for (const [key, kind] of blocks) {
+    if (kind === kinds.grass) blocks.set(key, kinds.snow);
+    if (kind === kinds.grassDark) blocks.set(key, kinds.snowDark);
+  }
+  const scene = new Scene().blocks(blocks);
+  const top = topOf();
+  const [x, y] = rackAt;
+  rack(scene, rackAt, 3, "off");
+  ice(scene, [x - 1, y - 1, top], [8, 7, 10.2]);
+  scene.box([x - 1, y - 1, top + 10.2], [8, 7, 0.7], kinds.snow.lip); // snowed on
+  goose(scene, gooseAt, { facing: "right", wears: "scarf" });
+  return scene;
+}
+
+/** Migrate: a goose flies a server's chest in over the sea. */
+function migrate(): Scene {
+  const sea = ground(["ww.", "www", "www", "www", "www", ".ww"], {
+    w: { kind: "water" },
+  });
+  const scene = new Scene().blocks(sea);
+  const top = topOf();
+  for (const [x, y, length] of [
+    [0.8, 4.5, 1.6],
+    [9.6, 3, 1.4],
+    [10.2, 13.5, 1],
+    [1.2, 17, 1.2],
+    [6.5, 22.6, 1.8],
+  ]) {
+    scene.patchTop([x, y, top], length, 0.6, "#a6c8ff", 0.7);
+  }
+  // Its shadow on the water, the chest on two ropes, then the goose over it.
+  scene.patchTop([2.5, 6, top], 6, 7, "#000000", 0.2);
+  chest(scene, [2.5, 6.5, top + 2.4]);
+  scene
+    .box([3.4, 8.3, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk)
+    .box([7.3, 8.3, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk);
+  goose(scene, [3.5, 4, top + 7.8], { pose: "flying" });
+  return scene;
+}
+
+/* ------------------------------------------------------------------ */
+/* Moments: the account                                                */
+/* ------------------------------------------------------------------ */
+
+/** The wall an account is behind, with the path up to its door. */
+const wall = () =>
+  ground(["WWWWW", "ssgdg", "ssggd", "gsdgg"], {
+    W: { kind: "stone", height: 3, below: "stone" },
+    s: { kind: "stone" },
+    g: { kind: "grass" },
+    d: { kind: "grassDark" },
+  });
+
+/** Log in: a door in a wall, and the goose with the key to it. */
+function login(): Scene {
+  const scene = new Scene().blocks(wall());
+  door(scene, [1.2, 4, topOf()]);
+  goose(scene, [14.5, 4.4, topOf()], { holds: "key" });
+  return scene;
+}
+
+/** Not yours to open: the same door, boarded up, and a guard in front of it. */
+function closed(): Scene {
+  const scene = new Scene().blocks(wall());
+  door(scene, [1.2, 4, topOf()], true);
+  goose(scene, [14.5, 4.4, topOf()], { wears: "guard" });
+  return scene;
+}
+
+/** Check your email: the mailbox, its flag up, and the goose with a letter. */
+function email(): Scene {
+  const scene = new Scene().blocks(lawn(["gdgg", "ggdg", "dggg", "ggdg"]));
+  const top = topOf();
+  flower(scene, [1.5, 3, top], "yellow");
+  flower(scene, [6, 1, top], "pink");
+  mailbox(scene, [1.5, 9.5, top]);
+  goose(scene, [10.5, 1.5, top], { holds: "letter" });
+  return scene;
+}
+
+/* ------------------------------------------------------------------ */
+/* Moments: money                                                      */
+/* ------------------------------------------------------------------ */
+
+/** The counting floor: where clarity's glass case stands too. */
+const counting = (scene: Scene) =>
+  tiles(scene, ["cccc", "cccc", "cccc", "cccc"], kinds.concrete, 2);
+
+/** Paid: the chest is full, and the bill in the goose's bill is ticked. */
+function paid(): Scene {
+  const scene = new Scene();
+  counting(scene);
+  openChest(scene, [1, 8, 2], true);
+  coins(scene, [1.6, 13.2, 2], [5, 3]);
+  goose(scene, [10.5, 1, 2], { holds: "paid" });
+  return scene;
+}
+
+/** Unpaid: the chest is empty, and the bill in the goose's bill is marked in red. */
+function unpaid(): Scene {
+  const scene = new Scene();
+  counting(scene);
+  openChest(scene, [1, 8, 2], false);
+  goose(scene, [10.5, 1, 2], { holds: "unpaid" });
+  return scene;
+}
+
+/* ------------------------------------------------------------------ */
+/* Moments: help, and how things stand                                 */
+/* ------------------------------------------------------------------ */
+
+/** Support: a desk, a screen, and the goose in its headset, answering. */
+function support(): Scene {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(scene, ["ppppp", "ppppp", "ppppp", "ppppp"], kinds.amethyst, floor);
+  goose(scene, [15, 1, floor], { wears: "headset" });
+  bubble(scene, [14, 8, floor + 13.3], { size: [5.6, 5], tail: 2.4 });
+  desk(scene, [0.5, 9.5, floor]);
+  return scene;
+}
+
+/** The rock the lighthouse stands on, in the sea. */
+const rock = () =>
+  ground(["wwwww", "wRRRw", "wRRRw", "wRRRw", "wwwww"], {
+    w: { kind: "water" },
+    R: { kind: "stone", height: 1, below: "stone" },
+  });
+
+/** Everything is up: the lighthouse is lit. */
+function up(): Scene {
+  const scene = new Scene().blocks(rock());
+  goose(scene, [4.5, 4.4, topOf(1)]);
+  lighthouse(scene, [10.5, 4.5, topOf(1)], true);
+  return scene;
+}
+
+/** Something is down: the light is out, under a storm. */
+function down(): Scene {
+  const scene = new Scene().blocks(rock());
+  goose(scene, [4.5, 4.4, topOf(1)], { wears: "hardHat" });
+  lighthouse(scene, [10.5, 4.5, topOf(1)], false);
+  storm(scene, [0, 15.5, topOf(1) + 11.5]);
+  return scene;
+}
+
+/** Work going on: a barrier, cones, a toolbox, and the goose in its hard hat. */
+function works(): Scene {
+  const scene = new Scene();
+  const floor = 2;
+  tiles(scene, ["ccccc", "ccccc", "ccccc", "ccccc"], kinds.concrete, floor);
+  barrier(scene, [3, 1.5, floor], { length: 14, stripes: "hazard" });
+  toolbox(scene, [1.5, 8.5, floor]);
+  goose(scene, [9, 4, floor], { wears: "hardHat" });
+  cone(scene, [15.5, 11.5, floor]);
   return scene;
 }
 
 /**
  * Pictures that are shown side by side share one frame, so they come out
- * at the same scale and stand on the same line.
+ * at the same scale and stand on the same line. The frame is the widest
+ * of them by the tallest; or the one given, which none of them may
+ * outgrow.
  */
 function framed<Name extends string>(
   builders: Record<Name, () => Scene>,
-  align?: "center" | "left" | "right",
-): Record<Name, () => Art> {
+  within?: Frame,
+): { frame: Frame; pictures: Record<Name, () => Art> } {
   const names = Object.keys(builders) as Name[];
   const built = names.map((name) => builders[name]());
-  const frame = {
+  const frame = within ?? {
     width: Math.max(...built.map((scene) => scene.size().width)),
     height: Math.max(...built.map((scene) => scene.size().height)),
   };
-  return Object.fromEntries(
-    names.map((name, index) => [
-      name,
-      () => built[index].render(4, frame, align),
-    ]),
+  const large = built.flatMap((scene, index) => {
+    const { width, height } = scene.size();
+    return width > frame.width || height > frame.height
+      ? [`${names[index]} is ${width} by ${height}`]
+      : [];
+  });
+  if (large.length)
+    throw new Error(
+      `Larger than the frame, ${frame.width} by ${frame.height}: ${large.join(", ")}`,
+    );
+  const pictures = Object.fromEntries(
+    names.map((name, index) => [name, () => built[index].render(4, frame)]),
   ) as Record<Name, () => Art>;
+  return { frame, pictures };
 }
 
 /* ------------------------------------------------------------------ */
@@ -488,27 +764,54 @@ function lost(): Art {
   return scene.render();
 }
 
+// The card pictures share one frame, so the two grids of cards on the
+// home page, and QuackVault's tiles, are drawn at one scale.
+const cards = framed({
+  plane,
+  java,
+  bedrock,
+  hytale,
+  terraria,
+  valheim,
+  bots,
+  containers,
+  hardware,
+  protection,
+  scaling,
+  clarity,
+  backups,
+  address,
+});
+
+// The moments are drawn into the cards' frame, so any picture can stand in
+// for any other, at one scale, without the page around it moving.
+const moments = framed(
+  {
+    plot,
+    setup,
+    stopped,
+    crashed,
+    suspended,
+    archived,
+    migrate,
+    login,
+    email,
+    closed,
+    paid,
+    unpaid,
+    support,
+    up,
+    down,
+    works,
+  },
+  cards.frame,
+);
+
 export const scenes = {
   island,
   launch,
-  // The card pictures share one frame, so the two grids of cards on the
-  // home page, and QuackVault's tiles, are drawn at one scale.
-  ...framed({
-    plane,
-    java,
-    bedrock,
-    hytale,
-    terraria,
-    valheim,
-    bots,
-    containers,
-    hardware,
-    protection,
-    scaling,
-    clarity,
-    backups,
-    address,
-  }),
+  ...cards.pictures,
+  ...moments.pictures,
   stack1: stack(1),
   stack2: stack(2),
   stack3: stack(3),

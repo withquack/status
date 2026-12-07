@@ -23,6 +23,7 @@ import {
 
 const dirt = { left: "#6b4a34", right: "#4e3524" };
 const grassLip: Shade = { top: "#42be65", left: "#24a148", right: "#198038" };
+const snowLip: Shade = { top: "#f2f4f8", left: "#dde1e6", right: "#c1c7cd" };
 
 export const kinds = {
   grass: { top: "#42be65", ...dirt, lip: grassLip },
@@ -41,6 +42,9 @@ export const kinds = {
   amethyst: { top: "#be95ff", left: "#a56eff", right: "#8a3ffc" },
   crystal: { top: "#3ddbd9", left: "#08bdba", right: "#009d9a" },
   lava: { top: "#ffb784", left: "#ff832b", right: "#eb6200" },
+  // Winter: where a server is kept cold.
+  snow: { top: "#f2f4f8", ...dirt, lip: snowLip },
+  snowDark: { top: "#dde1e6", ...dirt, lip: snowLip },
 } satisfies Record<string, BlockKind>;
 
 export type KindName = keyof typeof kinds;
@@ -162,6 +166,8 @@ function place(scene: Scene, [ox, oy, oz]: Vec, facing: Facing = "left") {
     flip ? [ox + y, oy + x, oz + z] : [ox + x, oy + y, oz + z];
 
   const pen = {
+    /** Drawn mirrored: what is written on it is written the other way round. */
+    flipped: flip,
     /** Where a spot on the piece ends up in the scene. */
     spot,
     box(
@@ -228,18 +234,79 @@ const paper: Shade = { top: "#ffffff", left: "#f4f4f4", right: "#c6c6c6" };
 
 export interface GooseOptions {
   facing?: Facing;
-  /** A horned helmet, a headset with a microphone, a hard hat, or a guard's steel cap. */
-  wears?: "helmet" | "headset" | "hardHat" | "guard";
+  /** A horned helmet, a headset with a microphone, a hard hat, a guard's steel cap, or a scarf. */
+  wears?: "helmet" | "headset" | "hardHat" | "guard" | "scarf";
+  /** What it carries in its bill: a key, a letter, or a bill, paid or to pay. */
+  holds?: "key" | "letter" | "paid" | "unpaid";
+  /** Asleep, lying with its head on the ground; or flying, wings out and neck stretched. */
+  pose?: "asleep" | "flying";
 }
+
+/** Dots on a piece's front, from rows of "#", the top row first. */
+function dots(
+  pen: ReturnType<typeof place>,
+  [x, y, z]: Vec,
+  rows: string[],
+  dot: number,
+  fill: string,
+) {
+  rows.forEach((row, line) => {
+    // Mirrored, a row is laid out from its other end, so it still reads.
+    const cells = pen.flipped ? [...row].reverse() : [...row];
+    cells.forEach((cell, index) => {
+      if (cell !== "#") return;
+      pen.front(
+        [x + index * dot, y, z + (rows.length - 1 - line) * dot],
+        dot,
+        dot,
+        fill,
+      );
+    });
+  });
+}
+
+const tick = ["....#", "...#.", "#.#..", ".#..."];
 
 /**
  * The goose. It stands 4 units wide and about 11 long from tail to bill,
- * so give it a little under three blocks of ground.
+ * so give it a little under three blocks of ground. Asleep it is as long
+ * and a third as tall; flying, its wings reach 5 units out on each side,
+ * and `at` is the air under its body.
  */
 export function goose(scene: Scene, at: Vec, options: GooseOptions = {}) {
   const pen = place(scene, at, options.facing);
   // The wing sits on whichever side faces the viewer, a shade darker.
   const wing = options.facing === "right" ? "#cfcfcf" : "#b3b3b3";
+
+  if (options.pose === "asleep") {
+    pen
+      .top([0, 1, 0], 4, 11, "#000000", 0.2) // shadow
+      .box([1, 0, 2], [2, 1, 2], feathers) // tail
+      .box([0, 1, 0], [4, 6, 3], feathers) // body, on the ground
+      .side([4, 2, 1], 4, 2, wing) // wing
+      .box([4, 3.4, 0], [1.2, 1.6, 0.6], bill) // one foot, poking out
+      .box([1, 7, 0], [2, 3, 2], feathers) // head, laid down
+      .box([1, 10, 0], [2, 2, 1], bill) // bill
+      .side([3, 8, 1], 1.2, 0.35, "#161616"); // eye, shut
+    return;
+  }
+
+  if (options.pose === "flying") {
+    pen
+      .box([-5, 2.5, 3.4], [5, 3.5, 0.8], feathers) // far wing
+      .top([-5, 2.5, 4.2], 1.6, 3.5, "#b3b3b3") // and its tip
+      .box([0.5, -1.4, 2.2], [1, 1.6, 0.6], bill) // feet, trailing
+      .box([2.5, -1.4, 2.2], [1, 1.6, 0.6], bill)
+      .box([1, 0, 3], [2, 1, 1.6], feathers) // tail
+      .box([0, 1, 2], [4, 6, 3], feathers) // body
+      .box([1, 7, 3], [2, 2, 1.6], feathers) // neck, stretched
+      .box([1, 9, 3], [2, 2.6, 2], feathers) // head
+      .box([1, 11.6, 3.2], [2, 2, 1], bill) // bill
+      .side([3, 10, 4], 1, 1, "#161616") // eye
+      .box([4, 2.5, 3.4], [5, 3.5, 0.8], feathers) // near wing
+      .top([7.4, 2.5, 4.2], 1.6, 3.5, "#b3b3b3"); // and its tip
+    return;
+  }
 
   // Shadow on the ground.
   pen.top([0, 1, 0], 4, 7, "#000000", 0.2);
@@ -253,7 +320,13 @@ export function goose(scene: Scene, at: Vec, options: GooseOptions = {}) {
     .box([1, 0, 4], [2, 1, 2], feathers) // tail
     .box([0, 1, 2], [4, 6, 3], feathers) // body
     .side([4, 2, 3], 4, 2, wing) // wing
-    .box([1, 6, 5], [2, 1, 3], feathers) // neck
+    .box([1, 6, 5], [2, 1, 3], feathers); // neck
+  if (options.wears === "scarf") {
+    pen
+      .box([0.7, 5.7, 5.6], [2.6, 1.6, 1], red) // wound round the neck
+      .side([4, 5.8, 3.4], 1, 1.6, red.right); // and its end, down the chest
+  }
+  pen
     .box([1, 6, 8], [2, 3, 2], feathers) // head
     .box([1, 9, 8], [2, 2, 1], bill) // bill
     .side([3, 7, 9], 1, 1, "#161616"); // eye
@@ -278,6 +351,44 @@ export function goose(scene: Scene, at: Vec, options: GooseOptions = {}) {
     pen
       .box([0.5, 5.5, 10], [3, 4.5, 0.6], metal) // brim
       .box([1, 6, 10.6], [2, 3, 1.2], metal); // crown
+  }
+
+  if (options.holds === "key") {
+    // It hangs from the bill by its ring: teeth, shaft, then the ring's four sides.
+    pen
+      .box([2.3, 11, 2.6], [1, 0.5, 0.6], gold)
+      .box([2.3, 11, 3.8], [0.8, 0.5, 0.6], gold)
+      .box([1.7, 11, 2.6], [0.6, 0.5, 3.4], gold)
+      .box([0.75, 11, 6], [2.5, 0.5, 0.6], gold)
+      .box([0.75, 11, 6.6], [0.6, 0.5, 1.4], gold)
+      .box([2.65, 11, 6.6], [0.6, 0.5, 1.4], gold)
+      .box([0.75, 11, 8], [2.5, 0.5, 0.6], gold);
+  }
+  if (options.holds === "letter") {
+    pen.box([-0.5, 11, 5], [5, 0.5, 3.4], paper);
+    // Its flap, as two lines of dots meeting in the middle, and a seal of wax.
+    for (let step = 0; step < 5; step++) {
+      const drop = 8 - step * 0.42;
+      pen
+        .front([-0.3 + step * 0.45, 11.5, drop], 0.45, 0.4, "#a8a8a8")
+        .front([3.85 - step * 0.45, 11.5, drop], 0.45, 0.4, "#a8a8a8");
+    }
+    pen.front([1.5, 11.5, 5.5], 1, 1, red.left);
+  }
+  if (options.holds === "paid" || options.holds === "unpaid") {
+    // A bill in its bill: three lines of writing, and under them what became of it.
+    pen
+      .box([0.2, 11, 2.6], [3.6, 0.4, 5.8], paper)
+      .front([0.7, 11.4, 7], 2.6, 0.4, "#a8a8a8")
+      .front([0.7, 11.4, 6.2], 1.8, 0.4, "#a8a8a8")
+      .front([0.7, 11.4, 5.4], 2.2, 0.4, "#a8a8a8");
+    if (options.holds === "paid") {
+      dots(pen, [0.75, 11.4, 3.1], tick, 0.5, "#24a148");
+    } else {
+      pen
+        .front([1.6, 11.4, 3.9], 0.8, 1.2, "#da1e28")
+        .front([1.6, 11.4, 3], 0.8, 0.6, "#da1e28");
+    }
   }
 }
 
@@ -346,15 +457,6 @@ export function treasure(scene: Scene, [x, y, z]: Vec) {
     .box([x, y, z + 1.5], [2.6, 2.6, 0.9], gold); // heaped with gold
 }
 
-/** A signpost: an address of your own. */
-export function signpost(scene: Scene, [x, y, z]: Vec) {
-  scene
-    .box([x, y, z], [1, 1, 4], darkWood) // post
-    .box([x - 3, y, z + 4], [7, 1, 4], wood) // board
-    .patchLeft([x - 2, y + 1, z + 6.3], 5, 0.7, "#46301f") // lettering
-    .patchLeft([x - 2, y + 1, z + 5], 3.5, 0.7, "#46301f");
-}
-
 /** A shield, standing guard. */
 export function shield(scene: Scene, [x, y, z]: Vec) {
   const blue: Shade = { top: "#78a9ff", left: "#4589ff", right: "#0f62fe" };
@@ -366,20 +468,28 @@ export function shield(scene: Scene, [x, y, z]: Vec) {
     .patchLeft([x + 1.7, y + 1, z + 3.2], 1.6, 1.6, "#ffffff"); // boss
 }
 
-/** A rack of servers, lights on. */
-export function rack(scene: Scene, [x, y, z]: Vec, units = 3) {
+/**
+ * A rack of servers. Its lights are on, green with one busy in orange;
+ * off, when it is stopped; or showing a fault, the first of each unit red.
+ */
+export function rack(
+  scene: Scene,
+  [x, y, z]: Vec,
+  units = 3,
+  lights: "on" | "off" | "fault" = "on",
+) {
+  const dark = "#393939";
   for (let unit = 0; unit < units; unit++) {
     const base = z + unit * 3;
+    const first =
+      lights === "on" ? "#42be65" : lights === "fault" ? "#fa4d56" : dark;
+    const second =
+      lights === "on" ? (unit === 1 ? "#ff9c20" : "#42be65") : dark;
     scene
       .box([x, y, base], [6, 5, 3], casing)
       .patchLeft([x + 0.6, y + 5, base + 0.5], 4.8, 2, "#161616") // face plate
-      .patchLeft([x + 1.2, y + 5, base + 1.1], 0.8, 0.8, "#42be65") // status light
-      .patchLeft(
-        [x + 2.4, y + 5, base + 1.1],
-        0.8,
-        0.8,
-        unit === 1 ? "#ff9c20" : "#42be65",
-      )
+      .patchLeft([x + 1.2, y + 5, base + 1.1], 0.8, 0.8, first) // status light
+      .patchLeft([x + 2.4, y + 5, base + 1.1], 0.8, 0.8, second)
       .patchLeft([x + 3.9, y + 5, base + 1.2], 1.1, 0.5, "#6f6f6f"); // vent
   }
 }
@@ -660,5 +770,244 @@ export function countdown(scene: Scene, [x, y, z]: Vec, time: string) {
       });
     });
     column += digits[character][0].length + 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Moments                                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What a sleeper gives off: a small z, and a bigger one higher up and
+ * further back, each dot a tile standing in the air. `at` is the small
+ * one's lower corner.
+ */
+export function zzz(scene: Scene, [x, y, z]: Vec) {
+  const night: Shade = { top: "#d0e2ff", left: "#a6c8ff", right: "#78a9ff" };
+  const glyph = ["####", "..#.", ".#..", "####"];
+  const letter = (ox: number, oz: number, dot: number) => {
+    // The lowest row first, so each row is painted before the one on it.
+    [...glyph].reverse().forEach((row, line) => {
+      [...row].forEach((cell, index) => {
+        if (cell !== "#") return;
+        scene.box(
+          [x + ox + index * dot, y, z + oz + line * dot],
+          [dot, 0.4, dot],
+          night,
+        );
+      });
+    });
+  };
+  letter(0, 0, 0.7);
+  letter(-4.6, 3.6, 1);
+}
+
+/**
+ * A barrier across the way, two posts and a beam: red and white where
+ * something is shut, yellow and black where work is going on.
+ */
+export function barrier(
+  scene: Scene,
+  at: Vec,
+  options: { length?: number; stripes?: "red" | "hazard"; facing?: Facing } = {},
+) {
+  const length = options.length ?? 12;
+  const hazard = options.stripes === "hazard";
+  const beam = hazard ? gold : paper;
+  const [front, top] = hazard ? ["#161616", "#393939"] : ["#da1e28", "#fa4d56"];
+  const pen = place(scene, at, options.facing)
+    .box([0.5, 0, 0], [1, 1, 3], steel)
+    .box([length - 1.5, 0, 0], [1, 1, 3], steel)
+    .box([0, -0.2, 3], [length, 1.4, 1.8], beam);
+  for (let along = 0.75; along + 1.5 <= length; along += 3) {
+    pen
+      .front([along, 1.2, 3], 1.5, 1.8, front)
+      .top([along, -0.2, 4.8], 1.5, 1.4, top);
+  }
+}
+
+/** A padlock, to hang on the front of something. */
+export function padlock(scene: Scene, at: Vec, facing?: Facing) {
+  place(scene, at, facing)
+    .box([0, 0, 0], [3, 1, 2.2], gold) // body
+    .front([1.2, 1, 0.6], 0.6, 1, "#161616") // keyhole
+    .box([0.5, 0.25, 2.2], [0.5, 0.5, 1.2], steel) // shackle
+    .box([2, 0.25, 2.2], [0.5, 0.5, 1.2], steel)
+    .box([0.5, 0.25, 3.4], [2, 0.5, 0.5], steel);
+}
+
+/** A traffic cone. */
+export function cone(scene: Scene, [x, y, z]: Vec) {
+  scene
+    .box([x, y, z], [3, 3, 0.5], casing)
+    .box([x + 0.4, y + 0.4, z + 0.5], [2.2, 2.2, 1.2], paints.orange)
+    .box([x + 0.75, y + 0.75, z + 1.7], [1.5, 1.5, 1], paper)
+    .box([x + 1.1, y + 1.1, z + 2.7], [0.8, 0.8, 1.2], paints.orange);
+}
+
+/**
+ * A crane: a mast, and a jib reaching back over what it builds. `load` is
+ * called first, with the spot its hook hangs at, `drop` units under the
+ * jib's far end, to draw what it carries.
+ */
+export function crane(
+  scene: Scene,
+  [x, y, z]: Vec,
+  options: {
+    height?: number;
+    reach?: number;
+    drop?: number;
+    load?: (hook: Vec) => void;
+  } = {},
+) {
+  const height = options.height ?? 15;
+  const reach = options.reach ?? 8;
+  const drop = options.drop ?? 3;
+  const hook: Vec = [x - reach + 1, y + 0.6, z + height - drop];
+  options.load?.(hook);
+  scene
+    .box([hook[0] - 0.15, hook[1] - 0.15, hook[2]], [0.3, 0.3, drop], steel) // cable
+    .box([x - 0.9, y - 0.9, z], [3, 3, 0.8], casing) // foot
+    .box([x, y, z + 0.8], [1.2, 1.2, height - 0.8], gold); // mast
+  for (let band = 3; band < height - 1; band += 2.5) {
+    scene
+      .patchLeft([x, y + 1.2, z + band], 1.2, 0.4, "#b28600")
+      .patchRight([x + 1.2, y, z + band], 1.2, 0.4, "#8e6a00");
+  }
+  scene
+    .box([x + 2.4, y - 0.2, z + height - 1.5], [1.8, 1.6, 1.5], casing) // counterweight
+    .box([x - reach, y + 0.1, z + height], [reach + 4.2, 1, 1], gold); // jib, and its tail
+}
+
+/** A block of ice around something: draw what is inside it first. */
+export function ice(scene: Scene, [x, y, z]: Vec, [w, d, h]: Vec) {
+  const frost: Shade = { top: "#e5f6ff", left: "#bae6ff", right: "#82cfff" };
+  scene
+    .box([x, y, z], [w, d, h], frost, { opacity: 0.72 })
+    .patchLeft([x + 0.8, y + d, z + h - 3.2], 0.7, 2.4, "#ffffff", 0.8) // glints
+    .patchLeft([x + 2, y + d, z + h - 2.2], 0.7, 1.4, "#ffffff", 0.8)
+    .patchRight([x + w, y + d - 1.6, z + 1], 0.7, 2, "#ffffff", 0.5)
+    .patchTop([x + 0.8, y + 0.8, z + h], 2, 0.7, "#ffffff", 0.7);
+}
+
+/** Gold coins in stacks, side by side: how many each stack holds. */
+export function coins(scene: Scene, [x, y, z]: Vec, stacks: number[]) {
+  const dull: Shade = { top: "#f1c21b", left: "#d2a106", right: "#b28600" };
+  stacks.forEach((count, stack) => {
+    for (let coin = 0; coin < count; coin++) {
+      scene.box(
+        [x + stack * 2.4, y + (stack % 2) * 0.6, z + coin * 0.6],
+        [2, 2, 0.6],
+        coin % 2 ? dull : gold,
+      );
+    }
+  });
+}
+
+/** A chest with its lid up: heaped with gold, or empty. */
+export function openChest(scene: Scene, [x, y, z]: Vec, full: boolean) {
+  scene
+    .box([x, y - 0.6, z + 3], [6, 0.8, 3.6], wood) // lid, standing at the back
+    .box([x, y, z], [6, 4, 3], darkWood) // body
+    .patchTop([x + 0.5, y + 0.5, z + 3], 5, 3, full ? gold.right : "#161616") // inside
+    .patchLeft([x + 2.5, y + 4, z + 1.4], 1, 1.4, gold.left); // latch
+  if (full) {
+    scene
+      .box([x + 0.8, y + 0.8, z + 3], [4.4, 2.4, 0.8], gold)
+      .box([x + 1.8, y + 1.3, z + 3.8], [2.4, 1.4, 0.6], gold);
+  }
+}
+
+/** A desk with a screen on it, and a mug. */
+export function desk(scene: Scene, [x, y, z]: Vec) {
+  scene
+    .box([x + 0.4, y + 0.4, z], [0.8, 0.8, 3.4], darkWood) // far legs
+    .box([x + 10.8, y + 0.4, z], [0.8, 0.8, 3.4], darkWood)
+    .box([x + 0.4, y + 3.8, z], [0.8, 0.8, 3.4], darkWood) // near legs
+    .box([x + 10.8, y + 3.8, z], [0.8, 0.8, 3.4], darkWood)
+    .box([x, y, z + 3.4], [12, 5, 0.8], wood) // top
+    .box([x + 4.5, y + 1.6, z + 4.2], [2, 1.2, 0.8], casing) // the screen's foot
+    .box([x + 2, y + 1.8, z + 5], [7, 0.8, 4.4], casing) // screen
+    .patchLeft([x + 2.5, y + 2.6, z + 5.5], 6, 3.4, "#161616")
+    .patchLeft([x + 3, y + 2.6, z + 7.9], 3, 0.4, "#33b1ff") // what is on it
+    .patchLeft([x + 3, y + 2.6, z + 7.1], 4.4, 0.4, "#42be65")
+    .patchLeft([x + 3, y + 2.6, z + 6.3], 2.2, 0.4, "#ff9c20")
+    .box([x + 10, y + 3, z + 4.2], [1.2, 1.2, 1.4], paper); // mug
+}
+
+/** A lighthouse: lit, or dark. */
+export function lighthouse(scene: Scene, [x, y, z]: Vec, lit = true) {
+  const lamp: Shade = lit
+    ? { top: "#fff1c2", left: "#fddc69", right: "#f1c21b" }
+    : casing;
+  scene
+    .box([x, y, z], [5, 5, 5.5], paper) // tower, lower half
+    .patchLeft([x, y + 5, z + 3], 5, 1.6, red.left) // a band of red
+    .patchRight([x + 5, y, z + 3], 5, 1.6, red.right)
+    .patchLeft([x + 1.9, y + 5, z], 1.2, 2.2, darkWood.left) // door
+    .box([x + 0.5, y + 0.5, z + 5.5], [4, 4, 5.5], paper) // upper half
+    .patchLeft([x + 0.5, y + 4.5, z + 8], 4, 1.6, red.left)
+    .patchRight([x + 4.5, y + 0.5, z + 8], 4, 1.6, red.right)
+    .box([x - 0.25, y - 0.25, z + 11], [5.5, 5.5, 0.6], casing) // gallery
+    .box([x + 1.25, y + 1.25, z + 11.6], [2.5, 2.5, 2.2], lamp); // lamp room
+  if (lit) {
+    // Its light, as dashes out both ways.
+    for (const out of [1, 3.4]) {
+      scene
+        .box([x + 3.75 + out, y + 2.2, z + 12.4], [1.6, 0.6, 0.6], lamp)
+        .box([x + 2.2, y + 3.75 + out, z + 12.4], [0.6, 1.6, 0.6], lamp);
+    }
+  }
+  scene
+    .box([x + 0.75, y + 0.75, z + 13.8], [3.5, 3.5, 0.7], red) // roof
+    .box([x + 1.75, y + 1.75, z + 14.5], [1.5, 1.5, 0.9], red);
+}
+
+/** A storm cloud with a bolt of lightning under it. `at` is the cloud's back lower corner. */
+export function storm(scene: Scene, [x, y, z]: Vec) {
+  const cloud: Shade = { top: "#8d8d8d", left: "#6f6f6f", right: "#525252" };
+  scene
+    .box([x + 2.4, y + 1.5, z - 7], [1.1, 0.5, 3.2], gold) // the bolt, from its point up
+    .box([x + 2.4, y + 1.5, z - 3.8], [2.4, 0.5, 1], gold)
+    .box([x + 3.7, y + 1.5, z - 2.8], [1.1, 0.5, 2.8], gold)
+    .box([x, y + 0.5, z], [8, 3.5, 2.2], cloud) // the cloud
+    .box([x + 1.5, y, z + 2.2], [4.5, 3, 1.5], cloud);
+}
+
+/** A toolbox, shut. */
+export function toolbox(scene: Scene, [x, y, z]: Vec) {
+  scene
+    .box([x, y, z], [5, 2.6, 2.2], red)
+    .patchLeft([x, y + 2.6, z + 1.3], 5, 0.3, "#a2191f") // where it opens
+    .patchLeft([x + 2.1, y + 2.6, z + 0.9], 0.8, 0.8, iron.left) // latch
+    .box([x + 1.2, y + 1, z + 2.2], [0.5, 0.5, 0.9], casing) // handle
+    .box([x + 3.3, y + 1, z + 2.2], [0.5, 0.5, 0.9], casing)
+    .box([x + 1.2, y + 1, z + 3.1], [2.6, 0.5, 0.5], casing);
+}
+
+/**
+ * A door, drawn on the front of a wall: `at` is its lower corner there. It
+ * is shut, with a lock that takes a key; or shut for good, two boards
+ * nailed across it.
+ */
+export function door(scene: Scene, [x, y, z]: Vec, boarded = false) {
+  scene
+    .patchLeft([x - 0.7, y, z], 8.4, 9.7, "#393939") // the stone it is set in
+    .patchLeft([x, y, z], 7, 9, darkWood.left);
+  for (const plank of [1.75, 3.5, 5.25]) {
+    scene.patchLeft([x + plank - 0.1, y, z], 0.2, 9, darkWood.right);
+  }
+  scene
+    .patchLeft([x, y, z + 1.6], 7, 0.7, steel.left) // iron bands
+    .patchLeft([x, y, z + 6.6], 7, 0.7, steel.left)
+    .patchLeft([x + 5.1, y, z + 3.5], 1.2, 1.8, gold.left) // the lock
+    .patchLeft([x + 5.5, y, z + 3.9], 0.4, 0.8, "#161616");
+  if (boarded) {
+    for (const height of [2.4, 5]) {
+      scene
+        .box([x - 1.2, y, z + height], [9.4, 0.5, 1.3], wood)
+        .patchLeft([x - 0.7, y + 0.5, z + height + 0.45], 0.4, 0.4, "#161616") // nails
+        .patchLeft([x + 7.3, y + 0.5, z + height + 0.45], 0.4, 0.4, "#161616");
+    }
   }
 }

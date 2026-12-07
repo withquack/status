@@ -33,7 +33,10 @@ const { title, description, noindex = false } = Astro.props;
 
 const pageTitle = `${site.name} / ${title}`;
 const canonical = new URL("/", Astro.site);
-const socialCard = new URL("/social-card.png", Astro.site);
+// The picture a link to the page shows where it is pasted: quack.host's
+// card, the island, drawn when the site is built. A card never shows what
+// changes, so never a machine up or down.
+const socialCard = new URL("/cards/quack-host.png", Astro.site);
 ---
 
 <!doctype html>

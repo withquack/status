@@ -120,6 +120,17 @@
   --color-green-90: #022d0d;
   --color-green-100: #071908;
 
+  --color-yellow-10: #fcf4d6;
+  --color-yellow-20: #fddc69;
+  --color-yellow-30: #f1c21b;
+  --color-yellow-40: #d2a106;
+  --color-yellow-50: #b28600;
+  --color-yellow-60: #8e6a00;
+  --color-yellow-70: #684e00;
+  --color-yellow-80: #483700;
+  --color-yellow-90: #302400;
+  --color-yellow-100: #1c1500;
+
   --color-cool-gray-10: #f2f4f8;
   --color-cool-gray-20: #dde1e6;
   --color-cool-gray-30: #c1c7cd;
@@ -181,6 +192,8 @@
   --text-color-secondary: #c6c6c6; /* gray 30 */
   --text-color-helper: #a8a8a8; /* gray 40 */
   --text-color-inverse: #161616; /* gray 100 */
+  /* Words in the error color, such as a field's fault: support-error is too faint for words on a layer. */
+  --text-color-error: #ff8389; /* red 40 */
   --text-color-link: #78a9ff; /* blue 40 */
   --text-color-link-hover: #a6c8ff; /* blue 30 */
 
@@ -277,6 +290,7 @@ html[data-theme="light"] main {
   --text-color-primary: #161616;
   --text-color-secondary: #525252;
   --text-color-helper: #6f6f6f;
+  --text-color-error: #da1e28;
   --text-color-link: #0f62fe;
   --text-color-link-hover: #0043ce;
   --border-color-subtle: #e0e0e0;
@@ -291,69 +305,76 @@ html[data-theme="light"] main {
 /* ---------------------------------------------------------------------
  * Type styles (Carbon type tokens)
  * The fluid styles grow at Carbon's breakpoints, as they do on ibm.com.
+ *
+ * Line heights are whole pixels, in rem: Carbon's ratios give lines such
+ * as 19.99998px, which the browser rounds down, so a page drifts off the
+ * pixel grid as it goes down and its lines come out uneven at 125%.
+ * Titles' lines are a multiple of 4px, so a title of any number of lines
+ * ends on a whole screen pixel at 125% too; each is the multiple of 4
+ * nearest Carbon's own.
  * ------------------------------------------------------------------- */
 
 @utility type-label-01 {
   font-size: 0.75rem;
-  line-height: 1.33333;
+  line-height: 1rem;
   letter-spacing: 0.32px;
 }
 
 @utility type-label-02 {
   font-size: 0.875rem;
-  line-height: 1.28572;
+  line-height: 1.125rem;
   letter-spacing: 0.16px;
 }
 
 @utility type-body-01 {
   font-size: 0.875rem;
-  line-height: 1.42857;
+  line-height: 1.25rem;
   letter-spacing: 0.16px;
 }
 
 @utility type-body-compact-01 {
   font-size: 0.875rem;
-  line-height: 1.28572;
+  line-height: 1.125rem;
   letter-spacing: 0.16px;
 }
 
 @utility type-body-02 {
   font-size: 1rem;
-  line-height: 1.5;
+  line-height: 1.5rem;
   letter-spacing: 0;
 }
 
 @utility type-body-compact-02 {
   font-size: 1rem;
-  line-height: 1.375;
+  line-height: 1.375rem;
   letter-spacing: 0;
 }
 
 @utility type-code-01 {
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  line-height: 1.33333;
+  line-height: 1rem;
   letter-spacing: 0.32px;
 }
 
 @utility type-code-02 {
   font-family: var(--font-mono);
   font-size: 0.875rem;
-  line-height: 1.42857;
+  line-height: 1.25rem;
   letter-spacing: 0.32px;
 }
 
 @utility type-heading-01 {
   font-size: 0.875rem;
   font-weight: 600;
-  line-height: 1.42857;
+  line-height: 1.25rem;
   letter-spacing: 0.16px;
 }
 
 @utility type-heading-02 {
   font-size: 1rem;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.5rem;
   letter-spacing: 0;
 }
 
@@ -361,12 +382,12 @@ html[data-theme="light"] main {
 @utility type-heading-03 {
   font-size: 1.25rem;
   font-weight: 400;
-  line-height: 1.4;
+  line-height: 1.75rem;
   letter-spacing: 0;
 
   @variant 2xl {
     font-size: 1.5rem;
-    line-height: 1.334;
+    line-height: 2rem;
   }
 }
 
@@ -374,12 +395,12 @@ html[data-theme="light"] main {
 @utility type-heading-04 {
   font-size: 1.75rem;
   font-weight: 400;
-  line-height: 1.28572;
+  line-height: 2.25rem;
   letter-spacing: 0;
 
   @variant xl {
     font-size: 2rem;
-    line-height: 1.25;
+    line-height: 2.5rem;
   }
 }
 
@@ -387,27 +408,28 @@ html[data-theme="light"] main {
 @utility type-heading-05 {
   font-size: 2rem;
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 2.5rem;
   letter-spacing: 0;
 
   @variant md {
     font-size: 2.25rem;
     font-weight: 300;
-    line-height: 1.22;
+    line-height: 2.75rem;
   }
 
   @variant lg {
     font-size: 2.625rem;
-    line-height: 1.19;
+    line-height: 3rem;
   }
 
   @variant xl {
     font-size: 3rem;
-    line-height: 1.17;
+    line-height: 3.5rem;
   }
 
   @variant 2xl {
     font-size: 3.75rem;
+    line-height: 4.5rem;
   }
 }
 
@@ -415,17 +437,17 @@ html[data-theme="light"] main {
 @utility type-paragraph-01 {
   font-size: 1.5rem;
   font-weight: 300;
-  line-height: 1.334;
+  line-height: 2rem;
   letter-spacing: 0;
 
   @variant lg {
     font-size: 1.75rem;
-    line-height: 1.28572;
+    line-height: 2.25rem;
   }
 
   @variant 2xl {
     font-size: 2rem;
-    line-height: 1.25;
+    line-height: 2.5rem;
   }
 }
 
@@ -433,21 +455,22 @@ html[data-theme="light"] main {
 @utility type-display-01 {
   font-size: 2.625rem;
   font-weight: 300;
-  line-height: 1.19;
+  line-height: 3rem;
   letter-spacing: 0;
 
   @variant lg {
     font-size: 3.375rem;
+    line-height: 4rem;
   }
 
   @variant xl {
     font-size: 3.75rem;
-    line-height: 1.17;
+    line-height: 4.5rem;
   }
 
   @variant 2xl {
     font-size: 4.75rem;
-    line-height: 1.13;
+    line-height: 5.25rem;
   }
 }
 
@@ -455,28 +478,28 @@ html[data-theme="light"] main {
 @utility type-display-03 {
   font-size: 2.625rem;
   font-weight: 300;
-  line-height: 1.19;
+  line-height: 3rem;
   letter-spacing: 0;
 
   @variant md {
     font-size: 3.375rem;
-    line-height: 1.18;
+    line-height: 4rem;
   }
 
   @variant lg {
     font-size: 3.75rem;
-    line-height: 1.16;
+    line-height: 4.25rem;
     letter-spacing: -0.64px;
   }
 
   @variant xl {
     font-size: 4.75rem;
-    line-height: 1.13;
+    line-height: 5.25rem;
   }
 
   @variant 2xl {
     font-size: 5.25rem;
-    line-height: 1.11;
+    line-height: 5.75rem;
     letter-spacing: -0.96px;
   }
 }
@@ -506,6 +529,7 @@ html[data-theme="light"] main {
  * still reads as a gap. Every page starts with it, so titles sit at one
  * height. Larger type carries more room above its capitals, so the
  * padding shrinks as the type grows and the visible gap stays the same.
+ * Each step is a multiple of 4px, as every band down a page is.
  */
 @utility page-top {
   padding-top: 1rem;
@@ -515,10 +539,6 @@ html[data-theme="light"] main {
   }
 
   @variant xl {
-    padding-top: 0.625rem;
-  }
-
-  @variant 2xl {
     padding-top: 0.5rem;
   }
 }

@@ -19,6 +19,8 @@ const entries = ['pages/art/[name].svg.ts'];
 const own = [
   'pages/index.astro',
   'pages/404.astro',
+  // Draws the link card, quack.host's, from design's drawing code.
+  'pages/cards/quack-host.png.ts',
   'layouts/layout.astro',
   'components/navbar.astro',
   'components/status-list.astro',
@@ -31,8 +33,9 @@ const own = [
 ];
 // The icons only this site uses; the rest are land's.
 const ownIcons = ['search.svg'];
-// The pictures the layout, the logo and the QuackPlane drawing take from the site's root, and their caching rules.
-const assets = ['mascot.svg', 'mascot.png', 'mascot-min.png', 'social-card.png', '_headers'];
+// The pictures the layout, the logo, the link card and the QuackPlane drawing take from the site's root, and their
+// caching rules.
+const assets = ['mascot.svg', 'mascot.png', 'mascot-min.png', '_headers'];
 
 const marked = (text) => /^(---\n)?(\/\/|\/\*) Copied from land \(/.test(text.replace(/\r\n/g, '\n'));
 
