@@ -6,8 +6,8 @@ import { statusPage, type Machine } from "../data/status";
 
 /**
  * Service Status' list: a row for every machine, and every check on none
- * of our machines, as api.quack.host groups them. The rows are drawn when
- * the site is built, from what the API had then; the figures are asked
+ * of our machines, as the tally groups them. The rows are drawn when
+ * the site is built, from what the live site had then; the figures are asked
  * for when the page opens, and again every minute while it is in view,
  * and fill boxes that were drawn at their size, so nothing moves when they
  * arrive. A machine the site was built without gets a row of its own at
@@ -175,8 +175,9 @@ const legend = [
     type Chart,
   } from "./status-panel";
 
-  // In dev the page asks the dev server, which asks api.quack.host: the API answers only to pages on status.quack.host.
-  const api = import.meta.env.DEV ? "/api/service-status/" : statusApi;
+  // Astro's dev server answers only paths that end in a slash (trailingSlash, astro.config.mjs), so in dev the page asks
+  // with one, and the dev server passes the question on without it.
+  const api = import.meta.env.DEV ? `${statusApi}/` : statusApi;
 
   const root = document.querySelector<HTMLElement>("[data-status]")!;
   const used = root.querySelector<HTMLElement>("[data-used]")!;
@@ -518,7 +519,7 @@ const legend = [
     draw(failed);
   }
 
-  // Again every minute while the page is in view, as often as the API fetches each state; the browser's cache asks
+  // Again every minute while the page is in view, as often as the tally fetches each state; the browser's cache asks
   // with the last answer's ETag, so an unchanged answer costs nothing.
   setInterval(() => {
     if (document.visibilityState === "visible") void ask();

@@ -1,4 +1,4 @@
-Built with [Alpine.js], [Astro] and [Tailwind CSS]. Hosted on [Cloudflare Pages].
+Built with [Alpine.js], [Astro] and [Tailwind CSS]. Hosted on [Cloudflare Pages] and [Cloudflare Workers].
 
 Service Status: whether each of our machines is up, fresh from the ducks' tally.
 
@@ -6,3 +6,4 @@ Service Status: whether each of our machines is up, fresh from the ducks' tally.
 [Astro]: https://astro.build
 [Tailwind CSS]: https://tailwindcss.com
 [Cloudflare Pages]: https://pages.cloudflare.com
+[Cloudflare Workers]: https://workers.cloudflare.com

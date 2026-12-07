@@ -1,0 +1,15 @@
+# status.quack.host on Cloudflare Pages: the site Astro builds into dist, and the function in functions/ that hands
+# the page its figures from D1, where the tally (tally/wrangler.toml) puts them.
+#
+# This file is the Pages project's settings for the function, in place of the dashboard's: its D1 binding and its
+# compatibility date. The build command, the branch and the deploy hook stay in the dashboard.
+name = "status"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+send_metrics = false
+
+[[d1_databases]]
+binding = "TALLY"
+database_name = "status-tally"
+# Written by tally/setup.sh when it makes the database; the same in tally/wrangler.toml.
+database_id = "0ce5439f-7f25-43a4-8abc-1fa589c11a4c"

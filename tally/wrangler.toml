@@ -1,0 +1,30 @@
+# The ducks' tally: the figures behind Service Status, fetched every minute and kept in D1, where status.quack.host's
+# function reads them (see index.ts and round.ts). A Worker with no address: nothing asks it anything.
+#
+# Set up once with setup.sh. HETRIXTOOLS_STATUS_PAGE is needed only if HetrixTools ever has more than one status page
+# of checks; the log then lists them. STATUS_DEPLOY_HOOK, a secret, is status.quack.host's deploy hook in Cloudflare
+# Pages, called when the machines change so the page is built with a row for each.
+name = "status-tally"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+send_metrics = false
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+NEW_RELIC_ACCOUNT_ID = "5474261"
+NEW_RELIC_REGION = "us" # "eu" if the account is at one.eu.newrelic.com
+
+[[d1_databases]]
+binding = "TALLY"
+database_name = "status-tally"
+# Written by setup.sh when it makes the database; the same in the wrangler.toml beside package.json.
+database_id = "0ce5439f-7f25-43a4-8abc-1fa589c11a4c"
+migrations_dir = "migrations"
+
+# Its log in the dashboard (status-tally > Observability), as Fly.io's was: a round logs only what goes wrong.
+[observability]
+enabled = true

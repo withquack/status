@@ -15,16 +15,16 @@ export default defineConfig({
       // Repositories): this one's is 4324, set in package.json. When it is
       // taken, the server stops rather than moving onto another site's.
       strictPort: true,
-      // Service Status' figures come from api.quack.host, which answers
-      // only to pages on status.quack.host. In dev the page
-      // asks the dev server, which asks the API: api.quack.host, or a copy
-      // of the api repository running on this computer, to try a change to
-      // both before either is deployed (STATUS_API=http://localhost:8080).
+      // Service Status' figures come from the function in functions/,
+      // which Astro does not run. In dev the page asks the dev server,
+      // which asks status.quack.host, or `npm run function` on this
+      // computer, to try a change to the function or the tally before
+      // either is deployed (STATUS_API=http://localhost:8788).
       proxy: {
         "/api/service-status/": {
-          target: process.env.STATUS_API ?? "https://api.quack.host",
+          target: process.env.STATUS_API ?? "https://status.quack.host",
           changeOrigin: true,
-          rewrite: () => "/service-status",
+          rewrite: () => "/api/service-status",
         },
       },
     },

@@ -1,0 +1,555 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { getPlatformProxy } from "wrangler";
+import { onRequest } from "../functions/api/service-status.ts";
+import { hetrixtools, labelOf } from "../tally/hetrixtools.ts";
+import { d1, type Env } from "../tally/index.ts";
+import { loads, newrelic, step } from "../tally/newrelic.ts";
+import { round, type Answer, type Options, type Part, type Store } from "../tally/round.ts";
+import type { ServiceStatus } from "../tally/status.ts";
+
+const minute = 60;
+const day = 24 * 60 * minute;
+/** On the minute, as a Cron Trigger starts a round. */
+const start = Math.floor(Date.now() / 1000 / minute) * minute;
+
+/** HetrixTools and New Relic as their docs say they answer, with addresses that must never reach a page. */
+function upstream(now: () => number) {
+  const calls: string[] = [];
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const page = (current: number, next: number | null) => ({
+    total: 4,
+    total_filtered: 4,
+    returned: 2,
+    pagination: { current, last: 2, previous: current > 1 ? current - 1 : null, next },
+  });
+  const monitor = (id: string, name: string, target: string | null, extra: object = {}) => ({
+    id,
+    name,
+    type: "service",
+    target,
+    resolve_address: "203.0.113.7",
+    resolve_address_info: { ASN: "AS24940", ISP: "Hetzner", City: "Helsinki", Region: "Uusimaa", Country: "FI" },
+    uptime_status: "up",
+    monitor_status: "active",
+    last_status_change: start - 3 * day,
+    uptime: "99.9876",
+    ...extra,
+  });
+
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    calls.push(`${init?.method ?? "GET"} ${url.host}${url.pathname}${url.search}`);
+
+    if (url.host === "api.hetrixtools.com") {
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer hetrix-key");
+      const path = url.pathname.replace("/v3", "");
+      const pageNumber = Number(url.searchParams.get("page"));
+      if (path === "/status-pages") {
+        return json({
+          status_pages: [
+            { id: "b".repeat(32), name: "Blacklists", type: "blacklist", monitors: [] },
+            {
+              id: "e8b1f3172d6e054d8bf49a3e03ed5358",
+              name: "QuackHost Service Status",
+              type: "uptime",
+              monitors: ["teal", "wings", "sftp", "vault", "landing"],
+              announcement_type: "warning",
+              announcement_title: "greylag is restarting",
+              announcement_body: "Back in five minutes.",
+              announcement_affected: ["sftp"],
+            },
+          ],
+          meta: { pagination: { current: 1, last: 1, previous: null, next: null } },
+        });
+      }
+      if (path === "/uptime-monitors") {
+        // Two pages, to be sure every page is read. teal is checked as it is today, by a heartbeat named after it;
+        // greylag, a game node to come, by its two ports at its address.
+        return pageNumber === 1
+          ? json({
+              monitors: [
+                monitor("teal", "teal", null, { type: "heartbeat" }),
+                monitor("wings", "Wings", "greylag.quack.host", { port: 8080 }),
+                monitor("hidden", "Not on the page", "198.51.100.9"),
+              ],
+              meta: page(1, 2),
+            })
+          : json({
+              monitors: [
+                monitor("sftp", "SFTP", "Greylag.quack.host", {
+                  port: 2022,
+                  uptime_status: "down",
+                  monitor_status: "maint",
+                }),
+                monitor("vault", "vault.quack.host", "https://vault.quack.host/", { type: "website" }),
+                monitor("landing", "quack.host", "https://quack.host", { type: "website", uptime_status: "down" }),
+              ],
+              meta: page(2, null),
+            });
+      }
+      const report = /^\/uptime-monitors\/(\w+)\/report$/.exec(path);
+      if (report) {
+        assert.equal(url.searchParams.get("days"), "30");
+        return json({
+          timezone: "UTC+00:00",
+          data: {
+            "2026-12-02": {
+              uptime: { percentage: 100, downtimes: 0 },
+              response_time: { frankfurt: 21.6, warsaw: 30.2, new_york: 0 },
+            },
+            "2026-12-01": { uptime: { percentage: 99.3056, downtimes: 1 }, response_time: { frankfurt: 22.4 } },
+          },
+          summary: { uptime: { percentage: 99.9769, downtimes: 1 } },
+          history: { "2026-12": { uptime: { percentage: 99.9 } }, "2026-11": { uptime: { percentage: 100 } } },
+        });
+      }
+      const downtimes = /^\/uptime-monitors\/(\w+)\/downtimes$/.exec(path);
+      if (downtimes) {
+        assert.equal(Number(url.searchParams.get("start_after")), now() - 30 * day);
+        if (downtimes[1] !== "wings") return new Response(null, { status: 204 });
+        return json({
+          downtimes: [
+            { id: "d1", start: start - 2 * day, end: start - 2 * day + 600, maintenance: false },
+            { id: "d2", start: start - 60, end: 0, maintenance: true },
+          ],
+          meta: { pagination: { current: 1, last: 1, previous: null, next: null } },
+        });
+      }
+    }
+
+    if (url.host === "api.newrelic.com") {
+      assert.equal(new Headers(init?.headers).get("api-key"), "relic-key");
+      const { variables } = JSON.parse(String(init?.body));
+      assert.equal(variables.account, 1234567);
+      assert.match(variables.system, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
+      assert.match(variables.systemHour, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
+      const from = Number(/SINCE (\d+)/.exec(variables.system)![1]) / 1000;
+      // prettier-ignore
+      return json({
+        data: {
+          actor: {
+            account: {
+              system: {
+                results: [
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: "greylag", hostname: "greylag", cpu: 12.345, memory: 1_020_000_000.4, memoryTotal: 4_000_000_000 },
+                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: "greylag", hostname: "greylag", cpu: 50, memory: 1_100_000_000, memoryTotal: 8_000_000_000 },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: "teal", hostname: "teal", cpu: 2, memory: 30 },
+                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: "owners-laptop", hostname: "owners-laptop", cpu: 5, memory: 5 },
+                ],
+              },
+              network: {
+                results: [
+                  { beginTimeSeconds: from, facet: ["greylag", "enp5s0"], received: 125000.4, sent: 250000 },
+                  { beginTimeSeconds: from, facet: ["greylag", "pelican0"], received: 1000, sent: 1000 },
+                  { beginTimeSeconds: from, facet: ["greylag", "tailscale0"], received: 20, sent: 20 },
+                ],
+              },
+              // As New Relic answers: the day's newest step is empty, and the last hour has it.
+              systemHour: {
+                results: [{ beginTimeSeconds: from + 143 * step, facet: "greylag", hostname: "greylag", cpu: null, memory: null, memoryTotal: null }],
+              },
+              networkHour: { results: [] },
+              // Two disks, added up; the hour fills the day's empty newest step.
+              storage: {
+                results: [
+                  { beginTimeSeconds: from, facet: ["greylag", "/dev/sda2"], diskRead: 3, diskWrite: 30.6 },
+                  { beginTimeSeconds: from, facet: ["greylag", "/dev/sdb"], diskRead: 2, diskWrite: 4 },
+                  { beginTimeSeconds: from + 143 * step, facet: ["greylag", "/dev/sda2"], diskRead: null, diskWrite: null },
+                ],
+              },
+              storageHour: {
+                results: [{ beginTimeSeconds: from + 143 * step, facet: ["greylag", "/dev/sda2"], diskRead: 7, diskWrite: 70 }],
+              },
+            },
+          },
+        },
+      });
+    }
+
+    throw new Error(`unexpected call: ${url}`);
+  };
+
+  return { fetch, calls };
+}
+
+/** D1 as the tally sees it, kept in memory. */
+function memory() {
+  const parts = new Map<string, Part>();
+  let answer: Answer | null = null;
+  const store: Store = {
+    async read() {
+      return new Map([...parts].map(([name, part]) => [name, { ...part }]));
+    },
+    async write(changes) {
+      for (const [name, part] of changes.parts) parts.set(name, { ...part });
+      for (const name of changes.gone) parts.delete(name);
+      if (changes.answer) answer = changes.answer;
+    },
+  };
+  return { store, parts, answer: () => answer };
+}
+
+/**
+ * The tally with a clock of its own: each `run` is a round, and the clock then moves on a minute; `wait` moves it on.
+ * `wrap` stands between the tally and the upstream APIs, to change what they answer.
+ */
+function tally(options: { wrap?: (fetch: typeof globalThis.fetch) => typeof globalThis.fetch } & Partial<Options> = {}) {
+  let clock = start;
+  const { fetch: working, calls } = upstream(() => clock);
+  const fetch = options.wrap ? options.wrap(working) : working;
+  const { store, parts, answer } = memory();
+  const lines: string[] = [];
+  return {
+    calls,
+    lines,
+    parts,
+    wait(seconds: number) {
+      clock += seconds;
+    },
+    async run() {
+      await round({
+        hetrixtools: hetrixtools("hetrix-key", fetch),
+        newrelic: newrelic("relic-key", "us", 1234567, fetch),
+        store: options.store ?? store,
+        now: () => clock,
+        log: (line) => lines.push(line),
+        rebuild: options.rebuild,
+      });
+      clock += minute;
+    },
+    answer: () => answer(),
+    status: () => JSON.parse(answer()!.body) as ServiceStatus,
+  };
+}
+
+/** The function as Cloudflare Pages calls it. */
+function ask(TALLY: D1Database, init?: RequestInit) {
+  const request = new Request("https://status.quack.host/api/service-status", init);
+  return onRequest({ request, env: { TALLY } } as unknown as Parameters<typeof onRequest>[0]);
+}
+
+/** D1 as the function sees it, holding `answer`. */
+const holding = (answer: Answer | null) => ({ prepare: () => ({ first: async () => answer }) }) as unknown as D1Database;
+
+test("the name in an address of ours", () => {
+  assert.equal(labelOf("teal.quack.host"), "teal");
+  assert.equal(labelOf("Teal.Quack.Host."), "teal");
+  assert.equal(labelOf("teal.quack.host:2022"), "teal");
+  assert.equal(labelOf("https://vault.quack.host/"), "vault");
+  assert.equal(labelOf("https://quack.host"), null);
+  assert.equal(labelOf("203.0.113.7"), null);
+  assert.equal(labelOf("teal.example.com"), null);
+  assert.equal(labelOf(null), null);
+});
+
+test("a machine’s network is its busiest interface, and its steps start where the window does", () => {
+  const from = 1_000_000 * step;
+  const machines = loads(
+    [
+      { beginTimeSeconds: from + step, facet: "teal", cpu: 1.26, memory: 2, memoryTotal: 4096 },
+      { beginTimeSeconds: from, facet: "teal", cpu: 1, memory: 1, memoryTotal: 2048 },
+    ],
+    [
+      { beginTimeSeconds: from, facet: ["teal", "docker0"], received: 10, sent: 10 },
+      { beginTimeSeconds: from, facet: ["teal", "eth0"], received: 100, sent: 50 },
+      { beginTimeSeconds: from + step, facet: ["teal", "eth0"], received: null, sent: 70.6 },
+      { beginTimeSeconds: from + 144 * step, facet: ["teal", "eth0"], received: 999, sent: 999 },
+    ],
+    [],
+    from,
+  );
+  const teal = machines.get("teal")!;
+  assert.equal(teal.cpu.length, 144);
+  assert.deepEqual(teal.cpu.slice(0, 3), [1, 1.3, null]);
+  assert.equal(teal.memoryTotal, 4096, "the newest step’s total, though an older row comes after it");
+  assert.deepEqual(teal.received.slice(0, 3), [100, null, null]);
+  assert.deepEqual(teal.sent.slice(0, 3), [50, 71, null]);
+  assert.equal(teal.received[143], null, "a step past the window is dropped");
+});
+
+test("a step the day and the hour both have counts once toward the busiest interface", () => {
+  const from = 1_000_000 * step;
+  const machines = loads(
+    [],
+    [
+      { beginTimeSeconds: from, facet: ["teal", "eth0"], received: 150, sent: 0 },
+      { beginTimeSeconds: from + 143 * step, facet: ["teal", "docker0"], received: 100, sent: 0 },
+      { beginTimeSeconds: from + 143 * step, facet: ["teal", "docker0"], received: 100, sent: 0 },
+    ],
+    [],
+    from,
+  );
+  assert.equal(machines.get("teal")!.received[0], 150, "eth0, at 150, outweighs docker0’s 100 counted once");
+});
+
+test("answers with every check on the status page, grouped by machine, with each machine’s load", async () => {
+  const { run, status, calls, lines } = tally();
+  // Five checks, two a round.
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  const answer = status();
+
+  assert.deepEqual(lines, []);
+  assert.ok(answer.updated.state && answer.updated.history && answer.updated.load);
+  assert.deepEqual(answer.notice, {
+    kind: "warning",
+    title: "greylag is restarting",
+    body: "Back in five minutes.",
+    affects: ["greylag"],
+  });
+  assert.deepEqual(
+    answer.machines.map((machine) => [machine.name, machine.state, machine.checks.map((check) => check.name)]),
+    [
+      ["teal", "up", ["teal"]],
+      ["greylag", "maintenance", ["Wings", "SFTP"]],
+      ["vault.quack.host", "up", ["vault.quack.host"]],
+      ["quack.host", "down", ["quack.host"]],
+    ],
+  );
+
+  const [teal, greylag, vault, landing] = answer.machines;
+  assert.equal(teal!.load!.cpu[0], 2, "teal’s check is named after it");
+  const wings = greylag!.checks[0]!;
+  assert.equal(wings.uptime, 99.9769);
+  assert.equal(wings.since, new Date((start - 3 * day) * 1000).toISOString().replace(".000", ""));
+  assert.deepEqual(wings.days, [
+    { date: "2026-12-01", uptime: 99.3056, outages: 1, response: { frankfurt: 22 } },
+    { date: "2026-12-02", uptime: 100, outages: 0, response: { frankfurt: 22, warsaw: 30 } },
+  ]);
+  assert.deepEqual(
+    wings.outages.map((outage) => [outage.end === null, outage.maintenance]),
+    [
+      [true, true],
+      [false, false],
+    ],
+    "newest first, and an outage still going has no end",
+  );
+  assert.deepEqual(greylag!.checks[1]!.outages, [], "a 204 from HetrixTools is no outages");
+
+  const load = greylag!.load!;
+  assert.equal(load.step, 600);
+  assert.equal(load.cpu[0], 12.3);
+  assert.equal(load.cpu[143], 50);
+  assert.equal(load.diskRead[143], 7, "the hour fills the day’s empty newest step");
+  assert.equal(load.diskRead[0], 5, "every disk of a machine, added up");
+  assert.equal(load.diskWrite[0], 35, "disk in whole bytes a second");
+  assert.equal(load.memory[0], 1_020_000_000, "memory in whole bytes");
+  assert.equal(load.memoryTotal, 8_000_000_000, "the newest step’s total, even though the hour says nothing");
+  assert.equal(load.received[0], 125000);
+  assert.equal(load.sent[0], 250000);
+  assert.equal(vault!.load, null, "vault.quack.host is a site, and New Relic has no machine called vault");
+  assert.equal(landing!.load, null);
+
+  // Both pages of checks were read, and New Relic was asked once in the three rounds.
+  assert.ok(calls.some((call) => call.includes("/uptime-monitors?per_page=200&page=2")));
+  assert.equal(calls.filter((call) => call.startsWith("POST api.newrelic.com")).length, 1);
+});
+
+test("never hands on an address, a target, a city or a check not on the status page", async () => {
+  const { run, answer } = tally();
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  const body = answer()!.body;
+  for (const secret of [
+    "203.0.113.7",
+    "198.51.100.9",
+    "Helsinki",
+    "Hetzner",
+    "quack.host:",
+    "greylag.quack.host",
+    "https://",
+    "Not on the page",
+    "owners-laptop",
+    "enp5s0",
+  ]) {
+    assert.ok(!body.includes(secret), `the answer contains ${secret}`);
+  }
+});
+
+test("asks HetrixTools for two checks’ histories a round, each every ten minutes, and New Relic every ten", async () => {
+  const { run, calls } = tally();
+  const rounds: string[][] = [];
+  for (let count = 0; count < 13; count++) {
+    const before = calls.length;
+    await run();
+    rounds.push(calls.slice(before));
+  }
+  const reports = rounds.map((round) =>
+    round.flatMap((call) => /\/uptime-monitors\/(\w+)\/report/.exec(call)?.[1] ?? []),
+  );
+  assert.deepEqual(reports, [
+    ["teal", "wings"],
+    ["sftp", "vault"],
+    ["landing"],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    ["teal", "wings"],
+    ["sftp", "vault"],
+    ["landing"],
+  ]);
+  assert.deepEqual(
+    rounds.map((round) => round.filter((call) => call.includes("newrelic")).length),
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+  );
+  // HetrixTools allows 20 calls a minute.
+  for (const round of rounds) assert.ok(round.filter((call) => call.includes("hetrixtools")).length <= 7, String(round));
+});
+
+test("forgets the history of a check taken off the status page", async () => {
+  let dropped = false;
+  const { run, parts, status } = tally({ wrap: (fetch) => without("landing", () => dropped, fetch) });
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  assert.ok(parts.has("history landing"));
+  dropped = true;
+  await run();
+  assert.ok(!parts.has("history landing"));
+  assert.deepEqual(
+    status().machines.map((machine) => machine.name),
+    ["teal", "greylag", "vault.quack.host"],
+  );
+});
+
+test("keeps the last good figures when a part fails, and asks again only when it is next due", async () => {
+  let broken = false;
+  // What was asked while both APIs refuse.
+  const failing: string[] = [];
+  const { run, wait, status, lines } = tally({
+    wrap: (working) => async (input, init) => {
+      if (!broken) return working(input, init);
+      failing.push(String(input));
+      return new Response('{"status":"too_many_requests"}', {
+        status: 429,
+        headers: { "ratelimit-reset-user": String(start + 60) },
+      });
+    },
+  });
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  const good = status();
+
+  broken = true;
+  // Ten minutes on, so everything is due; then ten minutes of rounds, one a minute.
+  wait(10 * minute);
+  for (let rounds = 0; rounds < 11; rounds++) await run();
+
+  assert.deepEqual(status(), good, "failed rounds change nothing, not even when the figures are from");
+  assert.ok(good.machines[0]!.load, "teal keeps its load while New Relic refuses");
+  assert.ok(lines.some((line) => /^state: HetrixTools \/\S+: 429, rate limited until \d{4}-/.test(line)), lines.join("\n"));
+  assert.ok(lines.some((line) => line === "load: New Relic: 429"), lines.join("\n"));
+  assert.equal(failing.filter((call) => call.includes("/status-pages")).length, 11, "the states every round");
+  assert.equal(failing.filter((call) => call.includes("/report")).length, 0, "a rate limit stops the round");
+  assert.equal(failing.filter((call) => call.includes("newrelic")).length, 2, "New Relic is asked every ten minutes");
+});
+
+test("asks for status.quack.host to be built again once its machines have held, and only when they change", async () => {
+  let dropped = false;
+  // Cloudflare refuses the first time, as when it is down.
+  let refusals = 1;
+  const { run, lines } = tally({
+    wrap: (fetch) => without("landing", () => dropped, fetch),
+    rebuild: async () => {
+      if (refusals-- > 0) throw new Error("Cloudflare Pages: 500");
+    },
+  });
+  const builds = () => lines.filter((line) => line.startsWith("asked for status.quack.host"));
+
+  await run();
+  await run();
+  assert.equal(builds().length, 0, "a minute is not long enough");
+  await run();
+  assert.deepEqual(lines, ["rebuild: Cloudflare Pages: 500"]);
+  await run();
+  assert.deepEqual(builds(), [
+    "asked for status.quack.host to be built again, with teal, greylag, vault.quack.host, quack.host",
+  ]);
+
+  for (let rounds = 0; rounds < 5; rounds++) await run();
+  assert.equal(builds().length, 1, "the same machines build nothing");
+
+  dropped = true;
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  assert.equal(builds()[1], "asked for status.quack.host to be built again, with teal, greylag, vault.quack.host");
+
+  // Back for a round, then gone again: shorter than two minutes, so nothing is built.
+  dropped = false;
+  await run();
+  dropped = true;
+  for (let rounds = 0; rounds < 5; rounds++) await run();
+  assert.equal(builds().length, 2, lines.join("\n"));
+});
+
+test("speaks HTTP as a browser on status.quack.host needs", async () => {
+  const early = await ask(holding(null));
+  assert.equal(early.status, 503);
+  assert.equal(early.headers.get("retry-after"), "60");
+
+  const { run, answer } = tally();
+  await run();
+  const db = holding(answer());
+  const response = await ask(db);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.equal(response.headers.get("cache-control"), "no-cache");
+  assert.equal(response.headers.get("access-control-allow-origin"), null, "read from its own site only");
+  const etag = response.headers.get("etag")!;
+  assert.match(etag, /^W\/"[0-9a-f]{32}"$/);
+  assert.equal(((await response.json()) as ServiceStatus).machines.length, 4);
+
+  const again = await ask(db, { headers: { "if-none-match": etag } });
+  assert.equal(again.status, 304);
+  assert.equal(await again.text(), "");
+
+  const head = await ask(db, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+
+  const post = await ask(db, { method: "POST" });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("allow"), "GET, HEAD");
+});
+
+test("keeps its figures in D1, and the function reads the answer from there", async (t) => {
+  // D1 as Cloudflare runs it, on this computer, with the tables from the migrations.
+  const proxy = await getPlatformProxy<Env>({ configPath: "tally/wrangler.toml", persist: false });
+  t.after(() => proxy.dispose());
+  const db = proxy.env.TALLY;
+  const sql = readFileSync("tally/migrations/0001_figures.sql", "utf8").replace(/^\s*--.*$/gm, "");
+  await db.batch(sql.split(";").filter((statement) => statement.trim()).map((statement) => db.prepare(statement)));
+
+  let dropped = false;
+  const { run } = tally({ store: d1(db), wrap: (fetch) => without("landing", () => dropped, fetch) });
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+
+  const response = await ask(db);
+  assert.equal(response.status, 200);
+  const answer = (await response.json()) as ServiceStatus;
+  assert.equal(answer.machines.length, 4);
+  assert.ok(answer.updated.history && answer.updated.load);
+  const { results } = await db.prepare("SELECT part FROM figures ORDER BY part").all<{ part: string }>();
+  assert.deepEqual(
+    results.map((row) => row.part),
+    ["history landing", "history sftp", "history teal", "history vault", "history wings", "load", "state"],
+  );
+
+  dropped = true;
+  await run();
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM figures WHERE part = 'history landing'").first("n")), 0);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM answer").first("n")), 1, "one answer, put in place");
+  assert.equal(((await (await ask(db)).json()) as ServiceStatus).machines.length, 3);
+});
+
+/** HetrixTools' status page without one check while `gone` says so, as when it is taken off in HetrixTools. */
+function without(id: string, gone: () => boolean, fetch: typeof globalThis.fetch): typeof globalThis.fetch {
+  return async (input, init) => {
+    const response = await fetch(input, init);
+    if (!gone() || !String(input).includes("/status-pages")) return response;
+    const body = (await response.json()) as { status_pages: { monitors: string[] }[] };
+    for (const page of body.status_pages) page.monitors = page.monitors.filter((check) => check !== id);
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+  };
+}
