@@ -24,7 +24,7 @@ import {
 
 /**
  * QuackPlane itself, drawn in HTML: the whole application with its four
- * screens, in a browser window on a field of colour. Every picture of
+ * screens, in a browser window on a field of color. Every picture of
  * QuackPlane on the site is this one drawing, so they cannot disagree.
  * It is hidden from screen readers; the text that goes with it says what
  * it shows.
@@ -51,7 +51,7 @@ interface Props {
   crop?: boolean;
   /** Draw it as on this device, however much room there is. */
   as?: "laptop" | "tablet" | "phone";
-  /** The colour behind the picture. */
+  /** The color behind the picture. */
   tone?: Tone;
   /**
    * Show the server stopped after a failed start: the log ends in the
@@ -80,7 +80,7 @@ const names: Record<Screen, string> = {
 const screens = planeFeatures.map((feature) => feature.id);
 const shown = (candidate: Screen) => candidate === screen;
 
-// A setting is "key=value": the two halves get different colours.
+// A setting is "key=value": the two halves get different colors.
 const settings = properties.map((line) => {
   const at = line.indexOf("=");
   return { key: line.slice(0, at), value: line.slice(at + 1) };
@@ -484,7 +484,7 @@ const rest = (index: number, room: number) => index >= room && "rest";
   }
 
   /* A still picture fills the height it is given: two of them side by
-     side can then be made the same height, each with its window centred. */
+     side can then be made the same height, each with its window centered. */
   .still .stage,
   .still .frame {
     height: 100%;
@@ -978,7 +978,7 @@ const rest = (index: number, room: number) => index >= room && "rest";
     display: none;
   }
 
-  /* A value in two parts: a dot the colour of its line, then the number. */
+  /* A value in two parts: a dot the color of its line, then the number. */
   .key,
   .key > span {
     display: flex;
@@ -1747,7 +1747,7 @@ const rest = (index: number, room: number) => index >= room && "rest";
 
   /* ------------------------------------------------------------------
    * A close-up: the parts of one screen that a feature is about, lifted
-   * out of the window and laid over each other on the colour
+   * out of the window and laid over each other on the color
    * ---------------------------------------------------------------- */
 
   .crop .stage {

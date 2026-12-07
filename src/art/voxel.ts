@@ -17,7 +17,7 @@ const UX = 6;
 const UY = 3;
 const UZ = 7;
 
-/** The three visible faces of a box, each with its own colour. */
+/** The three visible faces of a box, each with its own color. */
 export interface Shade {
   top: string;
   left: string;
@@ -42,7 +42,7 @@ export interface Art extends Frame {
   svg: string;
 }
 
-/** A block kind: its colours, and optionally a grass-like lip on its sides. */
+/** A block kind: its colors, and optionally a grass-like lip on its sides. */
 export interface BlockKind extends Shade {
   lip?: Shade;
 }
@@ -122,7 +122,7 @@ export class Scene {
 
   /**
    * Draws whole blocks, given as "x,y,z" keys in block coordinates. Faces
-   * hidden by a neighbour are skipped, and far blocks are painted first.
+   * hidden by a neighbor are skipped, and far blocks are painted first.
    * Blocks get a dark outline so each one reads as a separate cube.
    */
   blocks(blocks: Map<string, BlockKind>): this {
@@ -258,14 +258,14 @@ export class Scene {
 
   /**
    * The finished drawing as a standalone SVG document. Given a `frame`,
-   * the drawing is stood on its bottom edge and either centred or pushed
+   * the drawing is stood on its bottom edge and either centered or pushed
    * to the right, so that drawings sharing a frame come out at one scale
    * and on one line.
    */
   render(
     padding = 4,
     frame?: Frame,
-    align: "centre" | "left" | "right" = "centre",
+    align: "center" | "left" | "right" = "center",
   ): Art {
     const own = this.size(padding);
     const width = frame?.width ?? own.width;

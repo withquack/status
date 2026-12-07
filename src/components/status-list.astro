@@ -26,7 +26,7 @@ const { machines } = Astro.props;
 const used = machines.filter((machine) => !forDevelopment(machine.name));
 const developing = machines.filter((machine) => forDevelopment(machine.name));
 
-/** What each day's bar means, in the colours the script gives it. */
+/** What each day's bar means, in the colors the script gives it. */
 const legend = [
   { label: "100%", fill: "bg-support-success" },
   { label: "99% or more", fill: "bg-support-warning" },
@@ -219,7 +219,7 @@ const legend = [
   /*
    * Each day's fill, as the legend has it, and the step lighter it takes
    * while pointed at. Carbon's Yellow 20 is written out: global.css has no
-   * yellow but the support colour.
+   * yellow but the support color.
    */
   const fill = (uptime: number | null) =>
     uptime === null ? "bg-gray-70 data-point:bg-gray-60"
@@ -227,7 +227,7 @@ const legend = [
     : uptime >= 99 ? "bg-support-warning data-point:bg-[#fddc69]"
     : "bg-support-error data-point:bg-red-40";
 
-  /** A figure and the words after it, as "100%" and " since 29 Nov". */
+  /** A figure and the words after it, as "100%" and " since Nov 29". */
   type Figure = { value: string; words: string };
 
   /** Writes a figure in primary text, as the charts write theirs, and its words in the line's own. */

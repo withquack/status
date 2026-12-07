@@ -11,7 +11,7 @@
  */
 type Tile = {
   tone: string;
-  /** Each character's colour; "." is the tile's tone. */
+  /** Each character's color; "." is the tile's tone. */
   keys: Record<string, string>;
   grid: string[];
 };
@@ -130,7 +130,7 @@ const pin: Tile = {
   ],
 };
 
-/** A place's tile as SVG: its tone, then one path a colour, each row's squares of that colour merged. */
+/** A place's tile as SVG: its tone, then one path a color, each row's squares of that color merged. */
 export function placeTile(place: string) {
   const tile = tiles[place] ?? pin;
   const runs: Record<string, string> = {};

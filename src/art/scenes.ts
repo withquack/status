@@ -450,7 +450,7 @@ export function plane(): Scene {
  */
 function framed<Name extends string>(
   builders: Record<Name, () => Scene>,
-  align?: "centre" | "left" | "right",
+  align?: "center" | "left" | "right",
 ): Record<Name, () => Art> {
   const names = Object.keys(builders) as Name[];
   const built = names.map((name) => builders[name]());

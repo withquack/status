@@ -112,9 +112,9 @@ export const footerNav: { title: string; items: NavItem[] }[] = [
 ];
 
 /**
- * Colour tones for boxes, from the Carbon palette. Each gives a filled
+ * Color tones for boxes, from the Carbon palette. Each gives a filled
  * background, the same fill for when a neutral box is pointed at, the
- * colour of the rule under a title, and a lighter tint for ticks and
+ * color of the rule under a title, and a lighter tint for ticks and
  * other small marks on that background. Class names are written out in
  * full so Tailwind can find them.
  */

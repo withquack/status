@@ -68,7 +68,7 @@ export interface Gauge {
   label: string;
   /** The present value. */
   value?: string;
-  /** Or, for a figure in two parts, each part with the colour of its line. */
+  /** Or, for a figure in two parts, each part with the color of its line. */
   flows?: { name: string; value: string; color: string }[];
   fill?: number;
   scale?: string[];
@@ -136,8 +136,8 @@ export const files = [
   { name: "world_nether/", size: "", modified: "Today, 01:28" },
   { name: "logs/", size: "", modified: "Today, 01:23" },
   { name: "server.properties", size: "1.2 KiB", modified: "Today, 01:19" },
-  { name: "bukkit.yml", size: "2.4 KiB", modified: "12 November" },
-  { name: "eula.txt", size: "158 B", modified: "12 November" },
+  { name: "bukkit.yml", size: "2.4 KiB", modified: "November 12" },
+  { name: "eula.txt", size: "158 B", modified: "November 12" },
 ];
 
 export const folder = "/home/container";
@@ -191,8 +191,8 @@ export const backups = [
   nightly("Thursday, 04:00", "207 MiB"),
   nightly("Wednesday, 04:00", "204 MiB"),
   nightly("Tuesday, 04:00", "203 MiB"),
-  nightly("16 November, 04:00", "201 MiB"),
-  nightly("15 November, 04:00", "198 MiB"),
+  nightly("November 16, 04:00", "201 MiB"),
+  nightly("November 15, 04:00", "198 MiB"),
 ];
 
 export const schedule = "Every day at 04:00";

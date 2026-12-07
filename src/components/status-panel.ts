@@ -36,7 +36,7 @@ export function about(name: string) {
   return comma === -1 ? { city: where, country: "" } : { city: where.slice(0, comma), country: where.slice(comma) };
 }
 
-/** As Tag (tag.astro): a pill, here in a state's colours. */
+/** As Tag (tag.astro): a pill, here in a state's colors. */
 export const tagClass = (state: State) =>
   `inline-flex h-6 items-center rounded-full px-2 type-label-01 ${states[state].tag}`;
 
@@ -47,13 +47,13 @@ export const plural = (count: number, word: string) => `${count} ${word}${count 
 
 export const minute = 60_000;
 
-export const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const dayInYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-export const utcDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-export const utcDayInYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+export const time = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short" });
+const dayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" });
+export const utcDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" });
+export const utcDayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-/** A moment in the reader's own time: 14:02 today, 29 Nov, 23:51 this year, 18 Nov 2025 before. */
+/** A moment in the reader's own time: 14:02 today, Nov 29, 23:51 this year, Nov 18, 2025, before. */
 export function when(iso: string) {
   const date = new Date(iso);
   const now = new Date();
@@ -295,7 +295,7 @@ function loadCharts(load: Load): Chart[] {
   const memory = load.memoryTotal
     ? { top: load.memoryTotal, of: bytes(load.memoryTotal) }
     : { top: ceiling(peak(load.memory, 1)) };
-  // QuackPlane's four graphs, in its order, its words and its colours; the first line of each is filled.
+  // QuackPlane's four graphs, in its order, its words and its colors; the first line of each is filled.
   return [
     { label: "CPU", top: 100, format: percentOf, from, step, series: [{ color: "#33b1ff", filled: true, values: load.cpu }] },
     { label: "Memory", ...memory, format: bytes, from, step, series: [{ color: "#be95ff", filled: true, values: load.memory }] },
@@ -368,8 +368,8 @@ function outagesSection(machine: Machine) {
 }
 
 /**
- * When an outage started or ended, in the reader's own time and always to the minute: 14:02 today, 29 Nov, 23:51
- * this year, 29 Dec 2025, 23:51 before. An end on another day than its start always says its day.
+ * When an outage started or ended, in the reader's own time and always to the minute: 14:02 today, Nov 29, 23:51
+ * this year, Dec 29, 2025, 23:51 before. An end on another day than its start always says its day.
  */
 function moment(date: Date, withDay = false) {
   const now = new Date();

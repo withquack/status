@@ -6,7 +6,7 @@
  * and name the piece's back corner at ground level.
  *
  * A piece is described once, facing the viewer's left: x runs across it,
- * y runs towards its front and z is up. Asked to face right, it is drawn
+ * y runs toward its front and z is up. Asked to face right, it is drawn
  * mirrored.
  */
 import {
@@ -26,7 +26,7 @@ const grassLip: Shade = { top: "#42be65", left: "#24a148", right: "#198038" };
 
 export const kinds = {
   grass: { top: "#42be65", ...dirt, lip: grassLip },
-  // A second, slightly darker green, so a lawn is not one flat colour.
+  // A second, slightly darker green, so a lawn is not one flat color.
   grassDark: { top: "#3bb45d", ...dirt, lip: grassLip },
   dirt: { top: "#7d573d", ...dirt },
   stone: { top: "#8d8d8d", left: "#6f6f6f", right: "#525252" },
@@ -78,7 +78,7 @@ export function ground(
  * A floating piece of land. In the map, g is grass, G and H are grass
  * one and two blocks higher, and w is water. The land is thickest in the
  * middle, `thickness` blocks under the surface at most, and thins out
- * towards the edges, to `thinnest` blocks at least.
+ * toward the edges, to `thinnest` blocks at least.
  */
 export function floating(
   surface: string[],
@@ -86,14 +86,14 @@ export function floating(
   thinnest = 1,
 ): Map<string, BlockKind> {
   const blocks = new Map<string, BlockKind>();
-  const centreX = (Math.max(...surface.map((row) => row.length)) - 1) / 2;
-  const centreY = (surface.length - 1) / 2;
+  const centerX = (Math.max(...surface.map((row) => row.length)) - 1) / 2;
+  const centerY = (surface.length - 1) / 2;
 
   surface.forEach((row, y) => {
     [...row].forEach((cell, x) => {
       if (cell === ".") return;
       const top = cell === "H" ? 2 : cell === "G" ? 1 : 0;
-      const distance = Math.hypot(x - centreX, y - centreY);
+      const distance = Math.hypot(x - centerX, y - centerY);
       const jitter = (((x * 7 + y * 13) % 5) - 2) * 0.35;
       const depth = Math.min(
         thickness,
@@ -148,7 +148,7 @@ export const topOf = (z = 0) => (z + 1) * BLOCK;
 /* Placing pieces                                                      */
 /* ------------------------------------------------------------------ */
 
-/** Which way a piece faces: towards the viewer's left or right. */
+/** Which way a piece faces: toward the viewer's left or right. */
 export type Facing = "left" | "right";
 
 /**
@@ -208,7 +208,7 @@ function place(scene: Scene, [ox, oy, oz]: Vec, facing: Facing = "left") {
 }
 
 /* ------------------------------------------------------------------ */
-/* Colours                                                             */
+/* Colors                                                             */
 /* ------------------------------------------------------------------ */
 
 const feathers: Shade = { top: "#ffffff", left: "#e8e8e8", right: "#cfcfcf" };
@@ -286,7 +286,7 @@ export function goose(scene: Scene, at: Vec, options: GooseOptions = {}) {
 /* ------------------------------------------------------------------ */
 
 /**
- * A mallard drake, afloat: grey, with its green head, white collar, brown
+ * A mallard drake, afloat: gray, with its green head, white collar, brown
  * chest and yellow bill. It is 3 units wide and 9 long, smaller than the
  * goose; `at` is the water's surface under it.
  */
@@ -508,8 +508,8 @@ export function longship(
     .box([2.5, 0, 0], [1, 1, 7], darkWood)
     .box([1, 1, 0], [4, 2, 3], hull) // stern
     .box([0, 3, 0], [6, 13, 3], hull); // hull
-  shields.forEach((colour, index) => {
-    pen.side([6, 4.1 + index * 2.4, 0.7], 1.7, 1.7, colour);
+  shields.forEach((color, index) => {
+    pen.side([6, 4.1 + index * 2.4, 0.7], 1.7, 1.7, color);
   });
   pen
     .box([2.5, 3.5, 3], [1, 1, 13], darkWood) // mast
@@ -529,7 +529,7 @@ export function longship(
     .side([3.5, 19.6, 7.8], 0.5, 0.5, gold.top);
 }
 
-/** A flower: a single unit of colour on the lawn. */
+/** A flower: a single unit of color on the lawn. */
 export function flower(
   scene: Scene,
   [x, y, z]: Vec,
