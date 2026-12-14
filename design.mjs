@@ -1,4 +1,4 @@
-// Copies the drawing code from design (withquack/design) into src/art, so status.quack.host draws its pictures with the
+// Copies the drawing code from design (AyeMate/design) into src/art, so status.quack.host draws its pictures with the
 // family's one renderer, kit and scenes. They live in design; change them there, then run this: `node design.mjs`, or
 // `node design.mjs <path to design>`. Each copy starts with a line saying where it came from.
 import fs from 'node:fs';
