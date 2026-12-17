@@ -1,14 +1,16 @@
 ---
-import GooseAvatar from "./goose-avatar.astro";
 import Logo from "./logo.astro";
-import { links } from "../data/site";
 
 /**
  * The navbar: land's (src/components/navbar.astro there), at the same sizes
  * and in the same colors, but this site's own, so land.mjs leaves it be.
  * Its left is this site: the goose and "Service Status", which lead to its
- * one page. Its right is the ways out: "Fly home" to quack.host, then Log
- * in, as on QuackVault.
+ * one page. Its right is the ways out: "Fly home" to quack.host.
+ *
+ * Log in, with its menu of the Client Portal and QuackPlane (and the keys L,
+ * C and Q), comes back when they have an address, as on quack.host: until
+ * then there is nothing to log in to. It went at "Log in" in the account
+ * button's place, with GooseAvatar beside it; take both from land's navbar.
  *
  * It does not carry quack.host's three links, as QuackVault's does not:
  * "Service Status" and "QuackHost" are different widths, so the links would
@@ -17,30 +19,9 @@ import { links } from "../data/site";
  */
 const item =
   "flex h-12 items-center px-3 transition-colors duration-70 ease-productive hover:bg-layer focus-inset";
-// The two places to sign in. Each says what it is for, here in the menu
-// that leads to them, so no page has to explain the difference.
-const signIns = [
-  {
-    name: "Client Portal",
-    does: "Orders and invoices",
-    href: links.clientPortal,
-    key: "C",
-  },
-  {
-    name: "QuackPlane",
-    does: "Run your server",
-    href: links.quackPlane,
-    key: "Q",
-  },
-];
 ---
 
-<header
-  id="navbar"
-  x-data="{ account: false }"
-  @keydown.escape.window="account = false"
-  class="sticky top-0 z-50 bg-background text-primary"
->
+<header id="navbar" class="sticky top-0 z-50 bg-background text-primary">
   <div class="mx-auto flex h-12 max-w-[99rem] items-stretch">
     <a href="/" id="nav-home" class:list={[item, "gap-3"]}>
       <Logo class="h-9 w-9" />
@@ -49,11 +30,10 @@ const signIns = [
 
     <!--
       Fly home: GooseQuack in flight on a tile of sky, drawn square by square
-      like the goose on the account button beside it, and heading left,
-      toward the front of the site. Pointed at, the wings come down: one
-      beat. The same tile as on QuackVault and the design site. Its measures
-      are the account button's: 8px each side of the tile alone, and 12px
-      before the words, which show from 672px, as "Log in" does.
+      and heading left, toward the front of the site. Pointed at, the wings
+      come down: one beat. The same tile as on QuackVault and the design
+      site: 8px each side of the tile alone, and 12px before the words, which
+      show from 672px.
     -->
     <a
       href="https://quack.host/"
@@ -84,59 +64,14 @@ const signIns = [
           d="M8 10h3v3H8zM9 13h2v1H9z"></path>
       </svg>
     </a>
-
-    <!-- Account menu -->
-    <div class="relative flex" @click.outside="account = false">
-      <button
-        type="button"
-        id="account-button"
-        class:list={[item, "group gap-3 pl-2 pr-2 md:pl-3"]}
-        :class="account && 'bg-layer'"
-        aria-label="Log in"
-        aria-controls="account-menu"
-        aria-expanded="false"
-        :aria-expanded="account"
-        @click="account = !account"
-      >
-        <span class="hidden md:inline">Log in</span>
-        <GooseAvatar />
-      </button>
-
-      <div
-        id="account-menu"
-        x-show="account"
-        x-cloak
-        x-transition.opacity.duration.110ms
-        class="absolute right-0 top-full w-64 bg-layer"
-      >
-        {signIns.map((signIn) => (
-          <a
-            href={signIn.href}
-            class="flex min-h-16 items-center justify-between gap-4 px-3 py-2 transition-colors duration-70 ease-productive hover:bg-layer-02 focus-inset"
-          >
-            <span>
-              <span class="block">{signIn.name}</span>
-              <span class="block type-body-01 text-helper">{signIn.does}</span>
-            </span>
-            <kbd class="type-code-01 text-helper">{signIn.key}</kbd>
-          </a>
-        ))}
-      </div>
-    </div>
   </div>
 </header>
 
 <script>
-  import { links } from "../data/site";
-
   /*
    * Single-key shortcuts, the same keys as on quack.host, less the number
    * keys for header links this strip does not carry:
    *   0      home: Service Status
-   *   L      open or close the account menu
-   *   C      client portal
-   *   Q      QuackPlane
-   * With the account menu open, the arrow keys move between its links.
    */
   const isTyping = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
@@ -146,42 +81,9 @@ const signIns = [
   document.addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
     if (isTyping(event.target)) return;
+    if (event.key !== "0") return;
 
-    const key = event.key.toLowerCase();
-    const accountButton = document.getElementById("account-button");
-
-    if (
-      (key === "arrowdown" || key === "arrowup") &&
-      accountButton?.getAttribute("aria-expanded") === "true"
-    ) {
-      const items = Array.from(
-        document.querySelectorAll<HTMLElement>("#account-menu a"),
-      );
-      const current = items.indexOf(document.activeElement as HTMLElement);
-      const step = key === "arrowdown" ? 1 : -1;
-      const next =
-        current === -1
-          ? step === 1
-            ? 0
-            : items.length - 1
-          : (current + step + items.length) % items.length;
-      items[next]?.focus();
-      event.preventDefault();
-      return;
-    }
-
-    if (key === "0") {
-      document.getElementById("nav-home")?.click();
-    } else if (key === "l") {
-      accountButton?.click();
-    } else if (key === "c") {
-      window.location.href = links.clientPortal;
-    } else if (key === "q") {
-      window.location.href = links.quackPlane;
-    } else {
-      return;
-    }
-
+    document.getElementById("nav-home")?.click();
     event.preventDefault();
   });
 </script>
