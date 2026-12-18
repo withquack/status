@@ -10,7 +10,7 @@
  * It goes in the head, once on every page. It turns each picture as it is
  * read in, before it is drawn, and one a script brings in or changes later as
  * well. A page where the reader picks the hour, as Pictures on the design
- * site, sets or clears data-night on the page itself.
+ * site, says so on its root: data-hour, "day" or "night".
  *
  * It is drawing code, as the scenes are: a site copies it with them, with its
  * design.mjs, and one not built with Astro takes the script as it stands.
@@ -21,14 +21,14 @@
 	{
 		const page = document.documentElement;
 		const hour = new Date().getHours();
-		page.toggleAttribute('data-night', hour >= 19 || hour < 5);
+		const now = hour >= 19 || hour < 5 ? 'night' : 'day';
 		const turn = () => {
-			const light = page.hasAttribute('data-night') ? '#night' : '';
+			const light = (page.dataset.hour ?? now) === 'night' ? '#night' : '';
 			for (const picture of document.images) {
-				const [file, now] = picture.src.split(/(?=#)/);
-				if (/\.svg(\?|$)/.test(file) && (now ?? '') !== light) picture.src = file + light;
+				const [file, asked = ''] = picture.src.split(/(?=#)/);
+				if (/\.svg(\?|$)/.test(file) && asked !== light) picture.src = file + light;
 			}
 		};
-		new MutationObserver(turn).observe(page, { childList: true, subtree: true, attributeFilter: ['src', 'data-night'] });
+		new MutationObserver(turn).observe(page, { childList: true, subtree: true, attributeFilter: ['src', 'data-hour'] });
 	}
 </script>
