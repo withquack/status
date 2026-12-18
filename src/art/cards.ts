@@ -98,10 +98,10 @@ export const repositories = {
   plane: { ...cards.plane, for: "withquack/plane" },
 } satisfies Record<string, Card>;
 
-/** A picture's paths, unwrapped, and the box they are drawn in. */
+/** A picture's paths by day, unwrapped, and the box they are drawn in: a card is drawn once, so it cannot know the hour. */
 const inner = (art: Art) => {
   const box = art.svg.match(/viewBox="([^"]+)"/)![1].split(" ").map(Number);
-  const body = art.svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+  const body = (art.svg.match(/<path[^>]*>/g) ?? []).filter((path) => !path.includes("display=")).join("");
   return { box, body };
 };
 

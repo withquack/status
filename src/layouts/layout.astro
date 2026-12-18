@@ -1,4 +1,5 @@
 ---
+import Night from "../art/night.astro";
 import Navbar from "../components/navbar.astro";
 import Footer from "../components/footer.astro";
 import "@fontsource/ibm-plex-sans/300.css";
@@ -82,6 +83,7 @@ const socialCard = new URL("/cards/quack-host.png", Astro.site);
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
 
+    <Night />
     {/* For a page that must set something up before it is first drawn. */}
     <slot name="head" />
   </head>

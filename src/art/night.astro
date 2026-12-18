@@ -1,0 +1,34 @@
+---
+// Copied from design (src/art/night.astro) by design.mjs. Change it there, then run `node design.mjs`.
+/**
+ * Night: every picture on the page stands in the reader's own hour. From
+ * 19:00 to 05:00, when it is night in Minecraft too, each is asked for as
+ * #night, which the same file answers with its own night (voxel.ts),
+ * so nothing more is loaded and nothing changes size. It is read once, as the
+ * page opens: a page left open into the evening stays as it was.
+ *
+ * It goes in the head, once on every page. It turns each picture as it is
+ * read in, before it is drawn, and one a script brings in or changes later as
+ * well. A page where the reader picks the hour, as Pictures on the design
+ * site, sets or clears data-night on the page itself.
+ *
+ * It is drawing code, as the scenes are: a site copies it with them, with its
+ * design.mjs, and one not built with Astro takes the script as it stands.
+ */
+---
+
+<script is:inline>
+	{
+		const page = document.documentElement;
+		const hour = new Date().getHours();
+		page.toggleAttribute('data-night', hour >= 19 || hour < 5);
+		const turn = () => {
+			const light = page.hasAttribute('data-night') ? '#night' : '';
+			for (const picture of document.images) {
+				const [file, now] = picture.src.split(/(?=#)/);
+				if (/\.svg(\?|$)/.test(file) && (now ?? '') !== light) picture.src = file + light;
+			}
+		};
+		new MutationObserver(turn).observe(page, { childList: true, subtree: true, attributeFilter: ['src', 'data-night'] });
+	}
+</script>

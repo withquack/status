@@ -38,6 +38,7 @@ import {
   tiles,
   toolbox,
   topOf,
+  torch,
   treasure,
   tree,
   zzz,
@@ -95,6 +96,7 @@ function island(): Art {
   flower(scene, [18, 26, lawnTop], "pink");
   flower(scene, [1, 14, lawnTop], "yellow");
   flower(scene, [6, 18, lawnTop], "purple");
+  torch(scene, [20.5, 17.5, lawnTop], 6);
   // The goose, in front of the hill, looking into the pond.
   goose(scene, [10, 9, lawnTop]);
   return scene.render();
@@ -128,7 +130,9 @@ function protection(): Scene {
 
   const scene = new Scene().blocks(blocks);
   shield(scene, [8.5, 4, 4.9]);
+  torch(scene, [1.5, 1.5, topOf(3)]);
   goose(scene, [7, 0, topOf(2)], { facing: "right", wears: "guard" });
+  torch(scene, [21.5, 1.5, topOf(3)]);
   return scene;
 }
 
@@ -143,6 +147,8 @@ function scaling(): Scene {
   const scene = new Scene().blocks(blocks);
   flag(scene, [28.5, 1.5, topOf(3)]);
   goose(scene, [8.6, 2, topOf(1)], { facing: "right" });
+  // The way up is lit, but for the step the goose is on.
+  for (const step of [0, 2, 3]) torch(scene, [step * 8 + 7, 6.5, topOf(step)], 4);
   return scene;
 }
 
@@ -169,6 +175,7 @@ function backups(): Scene {
   const elsewhere = moved(floating(["gg", "gg", "gg"], 1, 0), 3, 0);
   const scene = new Scene().blocks(elsewhere);
   goose(scene, [12.5, 0.3, topOf()]);
+  torch(scene, [18.5, 1.5, topOf()]);
   chest(scene, [14, 7.8, topOf()]);
   scene.blocks(servers);
   rack(scene, [1, 13.5, topOf()], 3);
@@ -233,6 +240,7 @@ function java(): Scene {
   goose(scene, [11, 4.5, top]);
   flower(scene, [17, 13, top], "pink");
   flower(scene, [9.5, 17.5, top], "yellow");
+  torch(scene, [13.5, 17, top]);
   return scene;
 }
 
@@ -309,6 +317,7 @@ function bedrock(): Scene {
     scene.patchRight([20, along, z + 0.4], 1, 0.8, "#525252");
   }
 
+  torch(scene, [12.5, 12.5, top]);
   goose(scene, [14, 4, top], { wears: "headset" });
   goose(scene, [4, 14, top], { facing: "right" });
   return scene;
@@ -359,6 +368,7 @@ function terraria(): Scene {
   scene.blocks(after);
 
   flower(scene, [1.5, 5.5, topOf(3)], "pink");
+  torch(scene, [10, 1, topOf(3)]);
   sword(scene, [6, 3.5, topOf(3)]);
   goose(scene, [12.5, 2, topOf(2)], { facing: "right" });
   return scene;
@@ -391,7 +401,8 @@ function hytale(): Scene {
   // The way through is one sheet of light, brightest in the middle, and
   // it falls on the courtyard in front.
   scene
-    .bright(() =>
+    .light([12, 4.5, top + 4], "#3ddbd9", 5)
+    .glows(() =>
       scene
         .patchLeft([8, 4, top], 8, 8, "#08bdba")
         .patchLeft([9.5, 4, top + 1.5], 5, 5, "#3ddbd9")
@@ -453,6 +464,7 @@ function containers(): Scene {
   container(scene, [7.5, 1, floor], { paint: "blue" });
   container(scene, [4.75, 1, floor + 5], { paint: "orange" });
   container(scene, [13, 1, floor], { paint: "teal" });
+  torch(scene, [7, 9, floor + 10], 4);
   goose(scene, [13.5, 0.5, floor + 5], { wears: "hardHat" });
   return scene;
 }
@@ -470,6 +482,7 @@ export function plane(): Scene {
   const scene = new Scene().blocks(isle());
   rack(scene, rackAt, 3);
   goose(scene, gooseAt, { facing: "right", wears: "headset" });
+  torch(scene, torchAt, 8);
   return scene;
 }
 
@@ -478,6 +491,12 @@ const isle = () =>
   floating(["..ggg.", ".ggggg", "gggggg", "gggggg", ".gggg.", "..gg.."], 3);
 const rackAt: Vec = [9, 1.5, topOf()];
 const gooseAt: Vec = [1.5, 9, topOf()];
+/**
+ * And where a torch does at night, while the server is up or coming up. With
+ * the server stopped, suspended or in the archive the island is dark, so by
+ * night its light alone says which.
+ */
+const torchAt: Vec = [4.3, 18.8, topOf()];
 
 /* ------------------------------------------------------------------ */
 /* Moments: a server's island, in each state it can be in              */
@@ -496,6 +515,7 @@ function plot(): Scene {
   }
   flag(scene, [11.5, 3.5, top + 0.5]);
   goose(scene, gooseAt, { facing: "right", wears: "headset" });
+  torch(scene, torchAt, 8);
   return scene;
 }
 
@@ -511,6 +531,7 @@ function setup(): Scene {
     load: ([x, y, z]) => rack(scene, [x - 3, y - 2.5, z - 3], 1, "off"),
   });
   goose(scene, gooseAt, { facing: "right", wears: "hardHat" });
+  torch(scene, torchAt, 8);
   cone(scene, [17, 11, top]);
   return scene;
 }
@@ -582,7 +603,7 @@ function archived(): Scene {
  * stands dark, as it is stopped before it is copied; the sea; and ours,
  * where the server's own rack waits for what is coming.
  */
-function shores(): Scene {
+function shores(brought?: (scene: Scene) => void): Scene {
   const blocks = ground(["sswwwgd", "sswwwdg", "sswwgdg", "..wgdgd"], {
     s: { kind: "stone" },
     w: { kind: "water" },
@@ -602,6 +623,8 @@ function shores(): Scene {
   }
   rack(scene, [1, 0.6, top], 2, "off");
   rack(scene, [21.2, 0.6, top], 3, "off");
+  brought?.(scene);
+  torch(scene, [24.5, 14.5, top], 6); // on ours, for the goose to steer by
   return scene;
 }
 
@@ -633,11 +656,11 @@ const carrier = (): Scene =>
 
 /** Moved in: the chest stands at our rack, and the goose that brought it looks on. */
 function landed(): Scene {
-  const scene = shores();
   const top = topOf();
-  chest(scene, [21.8, 7.6, top]);
-  goose(scene, [10.5, 12, top], { facing: "right" });
-  return scene;
+  return shores((ours) => {
+    chest(ours, [21.8, 7.6, top]);
+    goose(ours, [10.5, 12, top], { facing: "right" });
+  });
 }
 
 /**
@@ -655,6 +678,7 @@ function isles(lights: "on" | "off" = "off", brought?: (scene: Scene) => void): 
   scene.blocks(moved(floating(["gggg", "gggg", "gggg"], 1, 0), 0, 4));
   brought?.(scene);
   rack(scene, [0.8, 21.8, top], 3, lights);
+  torch(scene, [14.6, 20.6, top], 6); // on the server's own, for the goose to steer by
   return scene;
 }
 
@@ -705,6 +729,7 @@ const wall = () =>
 function login(): Scene {
   const scene = new Scene().blocks(wall());
   door(scene, [1.2, 4, topOf()]);
+  torch(scene, [10, 4, topOf() + 5]);
   goose(scene, [14.5, 4.4, topOf()], { holds: "key" });
   return scene;
 }
@@ -725,6 +750,7 @@ function email(): Scene {
   flower(scene, [6, 1, top], "pink");
   mailbox(scene, [1.5, 9.5, top]);
   goose(scene, [10.5, 1.5, top], { holds: "letter" });
+  torch(scene, [6.5, 13, top]);
   return scene;
 }
 
@@ -743,6 +769,7 @@ function paid(): Scene {
   openChest(scene, [1, 8, 2], true);
   coins(scene, [1.6, 13.2, 2], [5, 3]);
   goose(scene, [10.5, 1, 2], { holds: "paid" });
+  torch(scene, [8.5, 14, 2]);
   return scene;
 }
 
@@ -752,6 +779,7 @@ function unpaid(): Scene {
   counting(scene);
   openChest(scene, [1, 8, 2], false);
   goose(scene, [10.5, 1, 2], { holds: "unpaid" });
+  torch(scene, [8.5, 14, 2]);
   return scene;
 }
 
@@ -820,6 +848,7 @@ function arrive(): Scene {
   rack(scene, [8, 1, top], 3);
   goose(scene, [0.5, 9.5, top], { facing: "right", wears: "headset" });
   goose(scene, [18.8, 4.2, top]);
+  torch(scene, torchAt, 8);
   return scene;
 }
 
@@ -833,10 +862,12 @@ const flock = (players: number) => (): Scene => {
   const top = topOf();
   rack(scene, [8, 1, top], 3);
   // The farthest first: what stands further down the island is in front.
-  flockPlaces
-    .slice(0, players)
+  const [x, y] = torchAt;
+  [...flockPlaces.slice(0, players), { at: [x, y], facing: undefined }]
     .sort((a, b) => a.at[0] + a.at[1] - b.at[0] - b.at[1])
-    .forEach(({ at: [x, y], facing }) => goose(scene, [x, y, top], { facing }));
+    .forEach(({ at: [x, y], facing }) =>
+      facing ? goose(scene, [x, y, top], { facing }) : torch(scene, torchAt, 8),
+    );
   return scene;
 };
 
@@ -858,6 +889,7 @@ const flockPlaces: { at: [x: number, y: number]; facing: Facing }[] = [
 function knock(): Scene {
   const scene = new Scene().blocks(wall());
   door(scene, [1.2, 4, topOf()]);
+  torch(scene, [10, 4, topOf() + 5]);
   goose(scene, [11, 4.4, topOf()], { holds: "letter" });
   return scene;
 }

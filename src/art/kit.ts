@@ -42,7 +42,7 @@ export const kinds = {
   gold: { top: "#fddc69", left: "#f1c21b", right: "#d2a106" },
   amethyst: { top: "#be95ff", left: "#a56eff", right: "#8a3ffc" },
   crystal: { top: "#3ddbd9", left: "#08bdba", right: "#009d9a" },
-  lava: { top: "#ffb784", left: "#ff832b", right: "#eb6200" },
+  lava: { top: "#ffb784", left: "#ff832b", right: "#eb6200", gives: { color: "#ff832b", reach: 3 } },
   // Winter: where a server is kept cold.
   snow: { top: "#f2f4f8", ...dirt, lip: snowLip },
   snowDark: { top: "#dde1e6", ...dirt, lip: snowLip },
@@ -202,6 +202,16 @@ function place(scene: Scene, [ox, oy, oz]: Vec, facing: Facing = "left") {
       scene.shade(spot(at), flip ? [d, w, h] : [w, d, h]);
       return pen;
     },
+    /** Parts of it that give light themselves, and keep their color at night. */
+    glows(parts: () => void) {
+      scene.glows(parts);
+      return pen;
+    },
+    /** What its light reaches at night, in blocks, from a spot on it. */
+    light(at: Vec, color: string, reach: number, strength?: number) {
+      scene.light(spot(at), color, reach, strength);
+      return pen;
+    },
     /** A flat patch on the piece's side: its +x face. */
     side(
       at: Vec,
@@ -254,6 +264,9 @@ const red: Shade = { top: "#ff8389", left: "#fa4d56", right: "#da1e28" };
 // A step under the goose's white, so it stays the whitest thing there is, and
 // no side in the White theme's Layer, which would be a hole on that ground.
 const paper: Shade = { top: "#f2f4f8", left: "#dde1e6", right: "#c1c7cd" };
+/** What a flame or a lamp gives at night. */
+const lamplight = "#ffb652";
+const lampOn: Shade = { top: "#fff1c2", left: "#fddc69", right: "#f1c21b" };
 
 /* ------------------------------------------------------------------ */
 /* The goose                                                           */
@@ -457,6 +470,21 @@ export function duck(scene: Scene, at: Vec, options: { facing?: Facing } = {}) {
 /* Objects                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A torch, stuck in the ground: put out at night, and not there by day. A
+ * scene that has nothing else to light it gets one, unless the dark is what
+ * it says, as a stopped server's does.
+ */
+export function torch(scene: Scene, [x, y, z]: Vec, reach = 5) {
+  scene
+    .atNight(() =>
+      scene
+        .box([x, y, z], [1, 1, 3], wood)
+        .glows(() => scene.box([x, y, z + 3], [1, 1, 1], lampOn)),
+    )
+    .light([x + 0.5, y + 0.5, z + 3.5], lamplight, reach);
+}
+
 /** A pickaxe standing in the ground. */
 export function pickaxe(scene: Scene, [x, y, z]: Vec) {
   scene
@@ -532,24 +560,28 @@ export function rack(
     scene
       .box([x, y, base], [6, 5, 3], casing)
       .patchLeft([x + 0.6, y + 5, base + 0.5], 4.8, 2, "#161616") // face plate
-      .bright(() =>
-        scene
-          .patchLeft([x + 1.2, y + 5, base + 1.1], 0.8, 0.8, first) // status light
-          .patchLeft([x + 2.4, y + 5, base + 1.1], 0.8, 0.8, second),
-      )
       .patchLeft([x + 3.9, y + 5, base + 1.2], 1.1, 0.5, "#6f6f6f"); // vent
+    const status = () =>
+      scene
+        .patchLeft([x + 1.2, y + 5, base + 1.1], 0.8, 0.8, first) // status light
+        .patchLeft([x + 2.4, y + 5, base + 1.1], 0.8, 0.8, second);
+    if (lights === "off") scene.bright(status);
+    else scene.glows(status).light([x + 2, y + 5.5, base + 1.5], first, 2.5, lights === "fault" ? 0.6 : 0.3);
   }
 }
 
-/** A block of glass with something valuable inside: nothing hidden. */
+/** A block of glass with something valuable inside: nothing hidden, and by night it shines. */
 export function glass(scene: Scene, [x, y, z]: Vec, size = 6) {
   const pane: Shade = { top: "#bae6ff", left: "#82cfff", right: "#33b1ff" };
   const inside = size / 2;
   scene
-    .box(
-      [x + (size - inside) / 2, y + (size - inside) / 2, z + 0.6],
-      [inside, inside, inside],
-      gold,
+    .light([x + size / 2, y + size / 2, z + size / 2], gold.top, 4)
+    .glows(() =>
+      scene.box(
+        [x + (size - inside) / 2, y + (size - inside) / 2, z + 0.6],
+        [inside, inside, inside],
+        gold,
+      ),
     ) // the thing inside
     .box([x, y, z], [size, size, size], pane, { opacity: 0.34 })
     .patchLeft([x + 0.8, y + size, z + size - 2.6], 0.7, 1.8, "#ffffff", 0.75) // glints
@@ -560,7 +592,8 @@ export function glass(scene: Scene, [x, y, z]: Vec, size = 6) {
 /** A robot, a head taller than the goose: the bot. */
 export function robot(scene: Scene, at: Vec, facing?: Facing) {
   const shell: Shade = { top: "#f4f4f4", left: "#dde1e6", right: "#a2a9b0" };
-  place(scene, at, facing)
+  const pen = place(scene, at, facing);
+  pen
     .box([0.5, 1, 0], [2, 3, 1], casing) // far foot
     .box([3.5, 1, 0], [2, 3, 1], casing) // near foot
     .box([-1, 1.5, 2.5], [1, 2, 3.5], steel) // far arm
@@ -573,10 +606,15 @@ export function robot(scene: Scene, at: Vec, facing?: Facing) {
     .box([2, 1.5, 6.5], [2, 2, 0.5], casing) // neck
     .box([0.5, 0.5, 7], [5, 4, 4], shell) // head
     .front([1.1, 4.5, 8], 3.8, 2, "#161616") // visor
-    .front([1.7, 4.5, 8.6], 0.8, 0.8, "#33b1ff") // eyes
-    .front([3.5, 4.5, 8.6], 0.8, 0.8, "#33b1ff")
+    .glows(() =>
+      pen
+        .front([1.7, 4.5, 8.6], 0.8, 0.8, "#33b1ff") // eyes
+        .front([3.5, 4.5, 8.6], 0.8, 0.8, "#33b1ff"),
+    )
+    .light([3, 5, 9], "#33b1ff", 3, 0.6)
     .box([2.5, 2, 11], [1, 1, 1.5], steel) // antenna
-    .box([2.25, 1.75, 12.5], [1.5, 1.5, 1.5], red);
+    .glows(() => pen.box([2.25, 1.75, 12.5], [1.5, 1.5, 1.5], red))
+    .light([3, 2.5, 13.3], red.left, 3, 0.6);
 }
 
 /**
@@ -598,9 +636,12 @@ export function bubble(
   const shade = options.shade ?? paper;
   const [width, height] = options.size ?? [8, 5];
   const ink = "#161616";
-  const pen = place(scene, at)
-    .box([options.tail ?? 1.4, 0, -1.4], [1.4, 1, 1.4], shade, { weightless: true }) // tail
-    .box([0, 0, 0], [width, 1, height], shade, { weightless: true });
+  const pen = place(scene, at);
+  scene.bright(() =>
+    pen
+      .box([options.tail ?? 1.4, 0, -1.4], [1.4, 1, 1.4], shade, { weightless: true }) // tail
+      .box([0, 0, 0], [width, 1, height], shade, { weightless: true }),
+  );
 
   // As large as the bubble has room for, with air all round.
   const middle = width / 2;
@@ -691,6 +732,7 @@ export function longship(
     .box([2.5, 18, 0], [1, 1, 8.5], darkWood) // prow
     .box([2.5, 19, 7], [1, 1.5, 1.5], darkWood) // and its dragon's head
     .side([3.5, 19.6, 7.8], 0.5, 0.5, gold.top);
+  torch(scene, pen.spot([2.5, 15, 3]));
 }
 
 /**
@@ -714,6 +756,7 @@ export function boat(scene: Scene, at: Vec, options: { facing?: Facing; crew?: (
     .box([2.85, 14.4, 2.4], [0.3, 3, 0.3], rope) // its rope, taut
     .box([2.4, 17.4, 0], [1.2, 1.2, 5], darkWood) // the post
     .box([2.2, 17.2, 2], [1.6, 1.6, 0.9], rope); // and the rope round it
+  torch(scene, pen.spot([2.5, 17.5, 5]), 4);
 }
 
 /** A flower: a single unit of color on the lawn. */
@@ -769,7 +812,8 @@ export function house(scene: Scene, [x, y, z]: Vec) {
     .box([x, y, z], [8, 8, 6], wall) // walls
     .patchLeft([x + 3, y + 8, z], 2.2, 4, darkWood.left) // door
     .patchLeft([x + 4.5, y + 8, z + 1.8], 0.4, 0.4, gold.top) // and its handle
-    .patchRight([x + 8, y + 2.6, z + 2.4], 2.8, 2.2, "#82cfff") // window
+    .glows(() => scene.patchRight([x + 8, y + 2.6, z + 2.4], 2.8, 2.2, "#82cfff"), lampOn.left) // window, and by night a light in it
+    .light([x + 8.5, y + 4, z + 3.5], lamplight, 5)
     .box([x - 0.75, y - 0.75, z + 6], [9.5, 9.5, 1.4], red) // roof, in three steps
     .box([x + 1, y + 1, z + 7.4], [6, 6, 1.4], red)
     .box([x + 2.75, y + 2.75, z + 8.8], [2.5, 2.5, 1.4], red);
@@ -796,7 +840,7 @@ export function rocket(scene: Scene, [x, y, z]: Vec) {
     .patchLeft([x, y + 6, z + 11.6], 6, 1.2, bill.left) // a band of orange
     .patchRight([x + 6, y, z + 11.6], 6, 1.2, bill.right)
     .patchLeft([x + 1.9, y + 6, z + 7.2], 2.2, 2.2, "#161616") // window
-    .patchLeft([x + 2.2, y + 6, z + 7.5], 1.6, 1.6, "#33b1ff")
+    .glows(() => scene.patchLeft([x + 2.2, y + 6, z + 7.5], 1.6, 1.6, "#33b1ff"), lampOn.left)
     .box([x + 6, y + 2, z], [2, 2, 4.5], red) // near fins
     .box([x + 2, y + 6, z], [2, 2, 4.5], red)
     .box([x + 1, y + 1, z + 15], [4, 4, 2.6], red) // nose, stepping in
@@ -838,7 +882,7 @@ export function countdown(scene: Scene, [x, y, z]: Vec, time: string) {
     digits[character].forEach((row, line) => {
       [...row].forEach((cell, index) => {
         if (cell !== "#") return;
-        scene.bright(() =>
+        scene.glows(() =>
           scene.patchLeft(
             [x + 1 + (column + index) * dot, y + 1, z + 4 + (4 - line) * dot],
             dot,
@@ -850,6 +894,7 @@ export function countdown(scene: Scene, [x, y, z]: Vec, time: string) {
     });
     column += digits[character][0].length + 1;
   }
+  scene.light([x + width / 2, y + 1.5, z + 5], bill.left, 3);
 }
 
 /* ------------------------------------------------------------------ */
@@ -869,11 +914,13 @@ export function zzz(scene: Scene, [x, y, z]: Vec) {
     [...glyph].reverse().forEach((row, line) => {
       [...row].forEach((cell, index) => {
         if (cell !== "#") return;
-        scene.box(
-          [x + ox + index * dot, y, z + oz + line * dot],
-          [dot, 0.4, dot],
-          night,
-          { weightless: true },
+        scene.bright(() =>
+          scene.box(
+            [x + ox + index * dot, y, z + oz + line * dot],
+            [dot, 0.4, dot],
+            night,
+            { weightless: true },
+          ),
         );
       });
     });
@@ -891,6 +938,7 @@ export function barrier(
   at: Vec,
   options: { length?: number; stripes?: "red" | "hazard"; facing?: Facing } = {},
 ) {
+  // A lamp on each end at night, as on a road: red where it is shut, yellow where work goes on.
   const length = options.length ?? 12;
   const hazard = options.stripes === "hazard";
   const beam = hazard ? gold : paper;
@@ -903,6 +951,10 @@ export function barrier(
     pen
       .front([along, 1.2, 3], 1.5, 1.8, front)
       .top([along, -0.2, 4.8], 1.5, 1.4, top);
+  }
+  for (const along of [0.5, length - 1.5]) {
+    scene.atNight(() => pen.glows(() => pen.box([along, 0, 4.8], [1, 1, 1], hazard ? lampOn : red)));
+    pen.light([along + 0.5, 0.5, 5.3], hazard ? gold.top : red.left, 3, 0.8);
   }
 }
 
@@ -1009,17 +1061,20 @@ export function desk(scene: Scene, [x, y, z]: Vec) {
     .box([x + 4.5, y + 1.6, z + 4.2], [2, 1.2, 0.8], casing) // the screen's foot
     .box([x + 2, y + 1.8, z + 5], [7, 0.8, 4.4], casing) // screen
     .patchLeft([x + 2.5, y + 2.6, z + 5.5], 6, 3.4, "#161616")
-    .patchLeft([x + 3, y + 2.6, z + 7.9], 3, 0.4, "#33b1ff") // what is on it
-    .patchLeft([x + 3, y + 2.6, z + 7.1], 4.4, 0.4, "#42be65")
-    .patchLeft([x + 3, y + 2.6, z + 6.3], 2.2, 0.4, "#ff9c20")
+    .glows(() =>
+      scene
+        .patchLeft([x + 3, y + 2.6, z + 7.9], 3, 0.4, "#33b1ff") // what is on it
+        .patchLeft([x + 3, y + 2.6, z + 7.1], 4.4, 0.4, "#42be65")
+        .patchLeft([x + 3, y + 2.6, z + 6.3], 2.2, 0.4, "#ff9c20"),
+    )
+    .light([x + 5.5, y + 3, z + 7], "#82cfff", 4, 0.8)
     .box([x + 10, y + 3, z + 4.2], [1.2, 1.2, 1.4], paper); // mug
 }
 
 /** A lighthouse: lit, or dark. */
 export function lighthouse(scene: Scene, [x, y, z]: Vec, lit = true) {
-  const lamp: Shade = lit
-    ? { top: "#fff1c2", left: "#fddc69", right: "#f1c21b" }
-    : casing;
+  const lamp = lit ? lampOn : casing;
+  const shining = (parts: () => void) => (lit ? scene.glows(parts) : scene.bright(parts));
   scene
     .box([x, y, z], [5, 5, 5.5], paper) // tower, lower half
     .patchLeft([x, y + 5, z + 3], 5, 1.6, red.left) // a band of red
@@ -1028,17 +1083,20 @@ export function lighthouse(scene: Scene, [x, y, z]: Vec, lit = true) {
     .box([x + 0.5, y + 0.5, z + 5.5], [4, 4, 5.5], paper) // upper half
     .patchLeft([x + 0.5, y + 4.5, z + 8], 4, 1.6, red.left)
     .patchRight([x + 4.5, y + 0.5, z + 8], 4, 1.6, red.right)
-    .box([x - 0.25, y - 0.25, z + 11], [5.5, 5.5, 0.6], casing) // gallery
-    .bright(() => scene.box([x + 1.25, y + 1.25, z + 11.6], [2.5, 2.5, 2.2], lamp)); // lamp room
+    .box([x - 0.25, y - 0.25, z + 11], [5.5, 5.5, 0.6], casing); // gallery
+  shining(() => scene.box([x + 1.25, y + 1.25, z + 11.6], [2.5, 2.5, 2.2], lamp)); // lamp room
   if (lit) {
+    scene.light([x + 2.5, y + 2.5, z + 12.7], lamplight, 7);
     // Its light, out both ways, breaking up as it goes.
     for (const [out, length] of [
       [0.6, 3],
       [4.4, 1.2],
     ]) {
-      scene
-        .box([x + 3.75 + out, y + 2.1, z + 12.3], [length, 0.8, 0.8], lamp, { weightless: true })
-        .box([x + 2.1, y + 3.75 + out, z + 12.3], [0.8, length, 0.8], lamp, { weightless: true });
+      scene.glows(() =>
+        scene
+          .box([x + 3.75 + out, y + 2.1, z + 12.3], [length, 0.8, 0.8], lamp, { weightless: true })
+          .box([x + 2.1, y + 3.75 + out, z + 12.3], [0.8, length, 0.8], lamp, { weightless: true }),
+      );
     }
   }
   scene
@@ -1051,7 +1109,8 @@ export function storm(scene: Scene, [x, y, z]: Vec) {
   const cloud: Shade = { top: "#8d8d8d", left: "#6f6f6f", right: "#525252" };
   const bolt = { weightless: true };
   scene
-    .bright(() =>
+    .light([x + 3, y + 2.5, z - 4], gold.top, 4)
+    .glows(() =>
       scene
         .box([x + 2, y + 1.5, z - 7.6], [0.7, 0.5, 1.6], gold, bolt) // the bolt, from its point up
         .box([x + 2, y + 1.5, z - 6], [1.5, 0.5, 1.5], gold, bolt)
@@ -1084,7 +1143,8 @@ export function door(scene: Scene, [x, y, z]: Vec, how: boolean | "open" = false
   scene.patchLeft([x - 0.7, y, z], 8.4, 9.7, "#393939"); // the stone it is set in
   if (how === "open") {
     scene
-      .bright(() =>
+      .light([x + 3.5, y + 0.5, z + 4], lamplight, 5)
+      .glows(() =>
         scene
           .patchLeft([x, y, z], 7, 9, "#f1c21b") // the light inside
           .patchLeft([x + 1.2, y, z], 4.6, 7.6, "#fddc69"),

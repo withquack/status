@@ -13,6 +13,12 @@
  * it; and every box throws a shadow to the right, on the ground, on a wall
  * or on whatever else is there. A piece never draws a shadow of its own. The
  * goose, and what gives light itself, throw one but are never in one.
+ *
+ * Every drawing holds its night too, in the same file: `island.svg#night` is
+ * `island.svg` by moonlight. The moon stands where the sun did, so nothing
+ * changes place, and what gives light lights what is around it as it does in
+ * Minecraft: less for every block it has gone, through open air and round
+ * corners but never through a wall, and each side all one color.
  */
 
 /** Units per block. */
@@ -32,6 +38,9 @@ export interface Shade {
 
 export type Vec = [x: number, y: number, z: number];
 
+/** x, y and z; or a color's red, green and blue. */
+const AXES: number[] = [0, 1, 2];
+
 /** Where a spot comes out on screen, or how far a move goes there. */
 export const onScreen = ([x, y, z]: Vec): [x: number, y: number] => [
   (x - y) * UX,
@@ -44,7 +53,51 @@ const FALL = { x: 0.45, y: -0.3 };
 /** How dark a shadow is. */
 const SHADE = 0.24;
 
+/**
+ * What is left of a color by moonlight, as shares of its red, green and blue;
+ * of the goose's, which catches the moon, so the eye still finds it first; and
+ * what the darkest side is never under, or it would be a hole in the picture.
+ */
+const MOON: Vec = [0.12, 0.17, 0.3];
+const MOON_ON_GOOSE: Vec = [0.4, 0.48, 0.7];
+const SKY: Vec = [0.007, 0.012, 0.032];
+
+/** How much of its color a thing loses by moonlight, as eyes do at night; a lamp brings it back. The goose keeps its own. */
+const FADE = 0.4;
+
+/** How much stronger a lamp is, right beside it, than the sun. */
+const LAMP = 1.5;
+
+/** How dark a shadow is by moonlight alone. */
+const MOONSHADE = 0.36;
+
+/** A hex color's red, green and blue as light, from 0 to 1, so lights can be added; and the way back. */
+const toLight = (hex: string) =>
+  [1, 3, 5].map((at) => {
+    const share = parseInt(hex.slice(at, at + 2), 16) / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  }) as Vec;
+const toHex = (light: Vec) =>
+  `#${light
+    .map((value) => {
+      const share = Math.min(Math.max(value, 0), 1);
+      const out = share <= 0.0031308 ? share * 12.92 : 1.055 * share ** (1 / 2.4) - 0.055;
+      return Math.round(out * 255).toString(16).padStart(2, "0");
+    })
+    .join("")}`;
+
 type Point = [a: number, b: number];
+
+/** What gives light at night: where it is, its color, and how many blocks it reaches. */
+interface Lamp {
+  at: Vec;
+  color: string;
+  reach: number;
+  strength: number;
+}
+
+/** How a side takes the light: as any other, as the goose does, or by giving its own, in its own color or in another by night. */
+type Takes = "any" | "goose" | { glows?: string };
 
 /**
  * A surface the light reaches: a top, lying at height `at`, where a point is
@@ -64,6 +117,11 @@ interface Face {
   outlined: boolean;
   opacity?: number;
   lit?: Lit;
+  /** Spots just outside it, where the light that falls on it is read. */
+  before: Vec[];
+  takes: Takes;
+  /** Only there at night. */
+  night: boolean;
 }
 
 /** How a box is drawn, where not as a plain solid one. */
@@ -134,12 +192,16 @@ export interface Art extends Frame {
 /** A block kind: its colors, and optionally a grass-like lip on its sides. */
 export interface BlockKind extends Shade {
   lip?: Shade;
+  /** The light it gives at night, and how many blocks it reaches: lava's. */
+  gives?: { color: string; reach: number };
 }
 
 export class Scene {
   #faces: Face[] = [];
   #solids: { low: Vec; high: Vec }[] = [];
-  #bright = false;
+  #lamps: Lamp[] = [];
+  #takes: Takes = "any";
+  #night = false;
   #bounds = {
     minX: Infinity,
     minY: Infinity,
@@ -151,10 +213,12 @@ export class Scene {
     points: Vec[],
     fill: string,
     outlined: boolean,
-    opacity?: number,
-    on?: Lit["on"],
+    opacity: number | undefined,
+    side: "top" | "left" | "right",
   ) {
-    for (const point of points) {
+    const on = side === "right" ? undefined : side;
+    // What is only there at night takes no room, or the picture would stand elsewhere by day.
+    for (const point of this.#night ? [] : points) {
       const [x, y] = onScreen(point);
       this.#bounds.minX = Math.min(this.#bounds.minX, x);
       this.#bounds.maxX = Math.max(this.#bounds.maxX, x);
@@ -163,7 +227,7 @@ export class Scene {
     }
     // A shadow falls through what can be seen through, onto what is behind it.
     const lit =
-      on && !opacity && !this.#bright
+      on && !opacity && this.#takes === "any" && !this.#night
         ? {
             on,
             at: points[0][on === "top" ? 2 : 1],
@@ -177,7 +241,22 @@ export class Scene {
             ] as Point,
           }
         : undefined;
-    this.#faces.push({ d: draw(points), fill, outlined, opacity, lit });
+    // Its middle, and halfway from there to each corner, half a unit off it.
+    const off = { top: [0, 0, 0.5], left: [0, 0.5, 0], right: [0.5, 0, 0] }[side];
+    const middle = AXES.map((axis) => points.reduce((sum, point) => sum + point[axis], 0) / points.length);
+    const before = [middle, ...points].map(
+      (point) => AXES.map((axis) => (point[axis] + middle[axis]) / 2 + off[axis]) as Vec,
+    );
+    this.#faces.push({
+      d: draw(points),
+      fill,
+      outlined,
+      opacity,
+      lit,
+      before,
+      takes: this.#takes,
+      night: this.#night,
+    });
   }
 
   /**
@@ -272,6 +351,7 @@ export class Scene {
         shade.right,
         outlined,
         opacity,
+        "right",
       );
     }
   }
@@ -303,7 +383,11 @@ export class Scene {
       if (!faces.top && !faces.left && !faces.right) continue;
 
       const origin: Vec = [x * BLOCK, y * BLOCK, z * BLOCK];
-      this.#box(origin, [BLOCK, BLOCK, BLOCK], kind, true, faces);
+      const block = () => this.#box(origin, [BLOCK, BLOCK, BLOCK], kind, true, faces);
+      if (kind.gives) {
+        const middle = origin.map((edge) => edge + BLOCK / 2) as Vec;
+        this.glows(block).light(middle, kind.gives.color, kind.gives.reach);
+      } else block();
       this.shade(origin, [BLOCK, BLOCK, BLOCK]);
       if (kind.lip) {
         this.#box(
@@ -341,14 +425,109 @@ export class Scene {
   }
 
   /**
-   * Draws what no shadow falls on: the goose, whose own head would cut its
-   * white chest in two, and what gives light itself, such as a lamp.
+   * Draws what no shadow falls on and the moon shines on: the goose, whose
+   * own head would cut its white chest in two.
    */
   bright(parts: () => void): this {
-    this.#bright = true;
+    return this.#as("goose", parts);
+  }
+
+  /**
+   * Draws what gives light itself, such as a lamp: no shadow falls on it, and
+   * by night it keeps its color, or takes another, as a window does when
+   * somebody is home. What it lights, `light` says.
+   */
+  glows(parts: () => void, byNight?: string): this {
+    return this.#as({ glows: byNight }, parts);
+  }
+
+  #as(takes: Takes, parts: () => void): this {
+    const before = this.#takes;
+    this.#takes = takes;
     parts();
-    this.#bright = false;
+    this.#takes = before;
     return this;
+  }
+
+  /** Draws what is only there at night, such as a torch. It throws no shadow, as by day there is nothing to throw one. */
+  atNight(parts: () => void): this {
+    const solids = [...this.#solids];
+    this.#night = true;
+    parts();
+    this.#night = false;
+    this.#solids = solids;
+    return this;
+  }
+
+  /** Lights what is around a spot at night, `reach` blocks out, as strongly as a torch does or a share of it. */
+  light(at: Vec, color: string, reach: number, strength = 1): this {
+    this.#lamps.push({ at, color, reach, strength });
+    return this;
+  }
+
+  /**
+   * How much light from the lamps, of each color, reaches a spot by night. It
+   * walks out from each lamp through the air, a unit at a time, and what is
+   * solid is in its way.
+   */
+  #lamplight(): (spot: Vec) => Vec {
+    if (!this.#lamps.length) return () => [0, 0, 0];
+
+    // The scene in cells of a unit, with some air around it.
+    const air = 8;
+    const corners = [
+      ...this.#lamps.map(({ at }) => at),
+      ...this.#solids.flatMap(({ low, high }) => [low, high]),
+    ];
+    const low = AXES.map((axis) => Math.floor(Math.min(...corners.map((at) => at[axis]))) - air);
+    const size = AXES.map((axis) => Math.ceil(Math.max(...corners.map((at) => at[axis]))) + air - low[axis]);
+    const steps = [1, size[0], size[0] * size[1]];
+    const cell = (at: number[]) => AXES.reduce((sum, axis) => sum + Math.floor(at[axis] - low[axis]) * steps[axis], 0);
+
+    // Full where its middle is in something; and all round the edge, or light
+    // that left on one side would come in on the other.
+    const full = new Uint8Array(size[0] * size[1] * size[2]).fill(1);
+    const fill = (from: number[], to: number[], value: number) => {
+      for (let z = from[2]; z < to[2]; z++)
+        for (let y = from[1]; y < to[1]; y++)
+          for (let x = from[0]; x < to[0]; x++) full[x + y * steps[1] + z * steps[2]] = value;
+    };
+    fill([1, 1, 1], size.map((length) => length - 1), 0);
+    for (const solid of this.#solids) {
+      const [from, to] = [solid.low, solid.high].map((corner) =>
+        AXES.map((axis) => Math.ceil(corner[axis] - low[axis] - 0.5)),
+      );
+      fill(from, to, 1);
+    }
+
+    const reached = this.#lamps.map(({ at, color, reach, strength }) => {
+      const far = new Map([[cell(at), 0]]);
+      let edge = [...far.keys()];
+      for (let gone = 1; edge.length && gone < reach * BLOCK; gone++) {
+        const next: number[] = [];
+        for (const here of edge) {
+          for (const there of steps.flatMap((step) => [here + step, here - step])) {
+            // A lamp shines out of what it is in, such as its own glass.
+            const open = !full[there] || (full[here] && gone <= 3);
+            if (!open || far.has(there)) continue;
+            far.set(there, gone);
+            next.push(there);
+          }
+        }
+        edge = next;
+      }
+      const light = toLight(color);
+      return (here: number, axis: number) => {
+        const gone = far.get(here);
+        return gone === undefined ? 0 : light[axis] * strength * (1 - gone / (reach * BLOCK)) ** 1.5;
+      };
+    });
+
+    return (at) => {
+      const inside = AXES.every((axis) => at[axis] >= low[axis] && at[axis] < low[axis] + size[axis]);
+      const here = inside ? cell(at) : -1;
+      return AXES.map((axis) => reached.reduce((sum, from) => sum + from(here, axis), 0)) as Vec;
+    };
   }
 
   /** A flat patch on the side of something that faces right (the +x side). */
@@ -369,6 +548,7 @@ export class Scene {
       fill,
       false,
       opacity,
+      "right",
     );
     return this;
   }
@@ -441,6 +621,9 @@ export class Scene {
       fill: "none",
       outlined: false,
       lit: { on: "top", at: z, from: [x, y], to: [x + width, y + depth] },
+      before: [],
+      takes: "any",
+      night: false,
     });
     return this;
   }
@@ -483,8 +666,17 @@ export class Scene {
       (align === "right" ? spare : align === "left" ? 0 : spare / 2);
     const minY = this.#bounds.minY - padding - (height - own.height);
 
+    const lamplight = this.#lamplight();
+    // A class for each color a side has by night.
+    const colors = new Map<string, string>();
+    const named = (style: string) => {
+      if (!colors.has(style)) colors.set(style, `n${colors.size.toString(36)}`);
+      return colors.get(style)!;
+    };
+
     const paths = this.#faces
       .map((face) => {
+        const [color, dark] = this.#byNight(face, lamplight);
         const stroke = face.outlined
           ? "#161616"
           : face.opacity
@@ -493,15 +685,37 @@ export class Scene {
         const strokeWidth = face.outlined ? 1 : 0.5;
         const opacity = face.opacity ? ` opacity="${face.opacity}"` : "";
         const shadow = face.lit ? this.#shadow(face.lit) : "";
+        const byNight = named(`fill:${color}${stroke === face.fill ? `;stroke:${color}` : ""}`);
         return [
           face.d &&
-            `<path d="${face.d}" fill="${face.fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${opacity}/>`,
-          shadow && `<path d="${shadow}" opacity="${SHADE}"/>`,
+            `<path${face.night ? ' display="none"' : ""} class="${byNight}${face.night ? " n" : ""}" d="${face.d}" fill="${face.fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${opacity}/>`,
+          shadow && `<path class="${named(`opacity:${dark}`)}" d="${shadow}" opacity="${SHADE}"/>`,
         ].join("");
       })
       .join("");
 
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${width}" height="${height}" stroke-linejoin="round">${paths}</svg>`;
+    // Asked for as #night, the picture is its own target, and takes its colors by night.
+    const night = [...colors, ["display:inline", "n"]]
+      .map(([style, name]) => `#night:target .${name}{${style}}`)
+      .join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${width}" height="${height}" stroke-linejoin="round"><style>${night}</style><g id="night">${paths}</g></svg>`;
     return { svg, width, height };
+  }
+
+  /** A side's color by night, and how dark the moon's shadow is on it: the less, the more light there is from elsewhere. */
+  #byNight({ fill, before, takes }: Face, lamplight: (spot: Vec) => Vec): [color: string, dark: number] {
+    if (fill === "none" || !before.length) return [fill, MOONSHADE];
+    if (typeof takes === "object") return [takes.glows ?? fill, 0];
+    const [moon, fade] = takes === "goose" ? [MOON_ON_GOOSE, 0] : [MOON, FADE];
+    const spots = before.map(lamplight);
+    const lamps = AXES.map((axis) =>
+      Math.min((LAMP * spots.reduce((sum, spot) => sum + spot[axis], 0)) / spots.length, 1),
+    );
+    const own = toLight(fill);
+    const gray = own[0] * 0.21 + own[1] * 0.72 + own[2] * 0.07;
+    const color = AXES.map(
+      (axis) => (own[axis] + (gray - own[axis]) * fade) * moon[axis] + own[axis] * lamps[axis] + SKY[axis],
+    ) as Vec;
+    return [toHex(color), +(MOONSHADE * (1 - 0.85 * Math.max(...lamps))).toFixed(2)];
   }
 }

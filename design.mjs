@@ -7,14 +7,15 @@ import path from 'node:path';
 const from = path.resolve(process.argv[2] ?? '../design', 'src/art');
 const to = path.resolve('src/art');
 
-// The renderer, its pieces and scenes, and what draws the link card from them: cards.ts, and letters.ts, which sets
+// The renderer, its pieces and scenes; what shows them by night; and what draws the link card from them: cards.ts, and letters.ts, which sets
 // the name on the card in Plex.
-const files = ['voxel.ts', 'kit.ts', 'scenes.ts', 'cards.ts', 'letters.ts'];
+const files = ['voxel.ts', 'kit.ts', 'scenes.ts', 'night.astro', 'cards.ts', 'letters.ts'];
 
 fs.mkdirSync(to, { recursive: true });
 for (const file of files) {
   const text = fs.readFileSync(path.join(from, file), 'utf8').replace(/\r\n/g, '\n');
   const note = `// Copied from design (src/art/${file}) by design.mjs. Change it there, then run \`node design.mjs\`.\n`;
-  fs.writeFileSync(path.join(to, file), note + text);
+  // In an .astro file the line goes inside the frontmatter, which has to come first.
+  fs.writeFileSync(path.join(to, file), file.endsWith('.astro') ? text.replace(/^---\n/, `---\n${note}`) : note + text);
 }
 console.log(`${files.length} files from ${from}`);
