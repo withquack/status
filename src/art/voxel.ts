@@ -7,6 +7,12 @@
  * Coordinates: x runs down-right on screen, y runs down-left, z is up.
  * A block is 4 units on each side, so smaller details (a beak, a sign)
  * can be drawn in quarter-block steps.
+ *
+ * One light falls on every scene, from high on the viewer's left. A top is
+ * the brightest, the left side next, and the right side is turned away from
+ * it; and every box throws a shadow to the right, on the ground, on a wall
+ * or on whatever else is there. A piece never draws a shadow of its own. The
+ * goose, and what gives light itself, throw one but are never in one.
  */
 
 /** Units per block. */
@@ -26,12 +32,95 @@ export interface Shade {
 
 export type Vec = [x: number, y: number, z: number];
 
+/** Where a spot comes out on screen, or how far a move goes there. */
+export const onScreen = ([x, y, z]: Vec): [x: number, y: number] => [
+  (x - y) * UX,
+  (x + y) * UY - z * UZ,
+];
+
+/** How far a shadow falls along x and y for each unit of height above it. */
+const FALL = { x: 0.45, y: -0.3 };
+
+/** How dark a shadow is. */
+const SHADE = 0.24;
+
+type Point = [a: number, b: number];
+
+/**
+ * A surface the light reaches: a top, lying at height `at`, where a point is
+ * its x and y; or a left side, standing at `at` along y, where it is its x
+ * and z.
+ */
+interface Lit {
+  on: "top" | "left";
+  at: number;
+  from: Point;
+  to: Point;
+}
+
 interface Face {
   d: string;
   fill: string;
   outlined: boolean;
   opacity?: number;
+  lit?: Lit;
 }
+
+/** How a box is drawn, where not as a plain solid one. */
+export interface BoxOptions {
+  outlined?: boolean;
+  opacity?: number;
+  /** Throws no shadow: light, smoke, and what hangs in the air only to be read. */
+  weightless?: boolean;
+}
+
+const draw = (points: Vec[]) =>
+  `${points
+    .map((point, index) => {
+      const [x, y] = onScreen(point);
+      return `${index ? "L" : "M"}${+x.toFixed(2)} ${+y.toFixed(2)}`;
+    })
+    .join("")}Z`;
+
+/** What is left of a shape without hollows, inside a rectangle. */
+function clip(shape: Point[], from: Point, to: Point): Point[] {
+  for (const axis of [0, 1] as const) {
+    for (const [edge, side] of [
+      [from[axis], 1],
+      [to[axis], -1],
+    ]) {
+      const inside = (point: Point) => (point[axis] - edge) * side >= 0;
+      shape = shape.flatMap((point, index) => {
+        const last = shape[(index + shape.length - 1) % shape.length];
+        if (inside(last) === inside(point)) return inside(point) ? [point] : [];
+        const share = (edge - last[axis]) / (point[axis] - last[axis]);
+        const cut = [0, 1].map(
+          (along) => last[along] + (point[along] - last[along]) * share,
+        ) as Point;
+        return inside(point) ? [cut, point] : [cut];
+      });
+    }
+  }
+  return shape;
+}
+
+/** Twice the size of a shape, whichever way round it is drawn. */
+const extent = (shape: Point[]) =>
+  Math.abs(
+    shape.reduce((sum, [a, b], index) => {
+      const [c, d] = shape[(index + 1) % shape.length];
+      return sum + a * d - b * c;
+    }, 0),
+  );
+
+/** Whether all of `inner` lies in `outer`, two shapes without hollows drawn clockwise. */
+const holds = (outer: Point[], inner: Point[]) =>
+  inner.every(([a, b]) =>
+    outer.every(([c, d], index) => {
+      const [e, f] = outer[(index + 1) % outer.length];
+      return (e - c) * (b - d) - (f - d) * (a - c) <= 0.001;
+    }),
+  );
 
 export interface Frame {
   width: number;
@@ -49,6 +138,8 @@ export interface BlockKind extends Shade {
 
 export class Scene {
   #faces: Face[] = [];
+  #solids: { low: Vec; high: Vec }[] = [];
+  #bright = false;
   #bounds = {
     minX: Infinity,
     minY: Infinity,
@@ -56,19 +147,82 @@ export class Scene {
     maxY: -Infinity,
   };
 
-  #quad(points: Vec[], fill: string, outlined: boolean, opacity?: number) {
-    const d = points
-      .map(([x, y, z], index) => {
-        const sx = (x - y) * UX;
-        const sy = (x + y) * UY - z * UZ;
-        this.#bounds.minX = Math.min(this.#bounds.minX, sx);
-        this.#bounds.maxX = Math.max(this.#bounds.maxX, sx);
-        this.#bounds.minY = Math.min(this.#bounds.minY, sy);
-        this.#bounds.maxY = Math.max(this.#bounds.maxY, sy);
-        return `${index === 0 ? "M" : "L"}${sx} ${sy}`;
-      })
+  #quad(
+    points: Vec[],
+    fill: string,
+    outlined: boolean,
+    opacity?: number,
+    on?: Lit["on"],
+  ) {
+    for (const point of points) {
+      const [x, y] = onScreen(point);
+      this.#bounds.minX = Math.min(this.#bounds.minX, x);
+      this.#bounds.maxX = Math.max(this.#bounds.maxX, x);
+      this.#bounds.minY = Math.min(this.#bounds.minY, y);
+      this.#bounds.maxY = Math.max(this.#bounds.maxY, y);
+    }
+    // A shadow falls through what can be seen through, onto what is behind it.
+    const lit =
+      on && !opacity && !this.#bright
+        ? {
+            on,
+            at: points[0][on === "top" ? 2 : 1],
+            from: [
+              Math.min(...points.map(([x]) => x)),
+              Math.min(...points.map((point) => point[on === "top" ? 1 : 2])),
+            ] as Point,
+            to: [
+              Math.max(...points.map(([x]) => x)),
+              Math.max(...points.map((point) => point[on === "top" ? 1 : 2])),
+            ] as Point,
+          }
+        : undefined;
+    this.#faces.push({ d: draw(points), fill, outlined, opacity, lit });
+  }
+
+  /**
+   * The shadows that fall on a surface, as one path, so where two meet it is
+   * no darker. Each box is swept along the light from its near side to its
+   * far one, and what lands on the surface is kept.
+   */
+  #shadow({ on, at, from, to }: Lit): string {
+    const away = on === "top" ? 2 : 1;
+    const across = on === "top" ? 1 : 2;
+    const [a, b] =
+      on === "top" ? [FALL.x, FALL.y] : [FALL.x / -FALL.y, 1 / FALL.y];
+
+    let shapes: Point[][] = [];
+    for (const { low, high } of this.#solids) {
+      const far = high[away] - at;
+      if (far < 0.001) continue;
+      const near = Math.max(low[away] - at, 0);
+      const [left, right] = [low[0], high[0]];
+      const [bottom, top] = [low[across], high[across]];
+      const shape = clip(
+        [
+          [left + near * a, top + near * b],
+          [right + near * a, top + near * b],
+          [right + far * a, top + far * b],
+          [right + far * a, bottom + far * b],
+          [left + far * a, bottom + far * b],
+          [left + near * a, bottom + near * b],
+        ],
+        from,
+        to,
+      );
+      if (extent(shape) < 0.02 || shapes.some((other) => holds(other, shape)))
+        continue;
+      shapes = [...shapes.filter((other) => !holds(shape, other)), shape];
+    }
+    return shapes
+      .map((shape) =>
+        draw(
+          shape.map(([x, other]) =>
+            on === "top" ? [x, other, at] : [x, at, other],
+          ),
+        ),
+      )
       .join("");
-    this.#faces.push({ d: `${d}Z`, fill, outlined, opacity });
   }
 
   #box(
@@ -90,6 +244,7 @@ export class Scene {
         shade.top,
         outlined,
         opacity,
+        "top",
       );
     }
     if (faces.left) {
@@ -103,6 +258,7 @@ export class Scene {
         shade.left,
         outlined,
         opacity,
+        "left",
       );
     }
     if (faces.right) {
@@ -148,6 +304,7 @@ export class Scene {
 
       const origin: Vec = [x * BLOCK, y * BLOCK, z * BLOCK];
       this.#box(origin, [BLOCK, BLOCK, BLOCK], kind, true, faces);
+      this.shade(origin, [BLOCK, BLOCK, BLOCK]);
       if (kind.lip) {
         this.#box(
           [origin[0], origin[1], origin[2] + BLOCK - 1],
@@ -169,7 +326,7 @@ export class Scene {
     origin: Vec,
     size: Vec,
     shade: Shade,
-    options: { outlined?: boolean; opacity?: number } = {},
+    options: BoxOptions = {},
   ): this {
     this.#box(
       origin,
@@ -179,6 +336,18 @@ export class Scene {
       undefined,
       options.opacity,
     );
+    if (!options.weightless && !options.opacity) this.shade(origin, size);
+    return this;
+  }
+
+  /**
+   * Draws what no shadow falls on: the goose, whose own head would cut its
+   * white chest in two, and what gives light itself, such as a lamp.
+   */
+  bright(parts: () => void): this {
+    this.#bright = true;
+    parts();
+    this.#bright = false;
     return this;
   }
 
@@ -222,6 +391,7 @@ export class Scene {
       fill,
       false,
       opacity,
+      "left",
     );
     return this;
   }
@@ -244,7 +414,43 @@ export class Scene {
       fill,
       false,
       opacity,
+      "top",
     );
+    return this;
+  }
+
+  /**
+   * A box nobody sees, for its shadow: where the light would get under
+   * something, such as a goose's belly, and draw a sliver on the ground.
+   */
+  shade(origin: Vec, size: Vec): this {
+    this.#solids.push({
+      low: origin,
+      high: origin.map((edge, axis) => edge + size[axis]) as Vec,
+    });
+    return this;
+  }
+
+  /**
+   * A floor nobody sees: all that shows of it is the shadow of what is in the
+   * drawing. For what stands on nothing, or is laid over another drawing.
+   */
+  floor([x, y, z]: Vec, width: number, depth: number): this {
+    this.#faces.push({
+      d: "",
+      fill: "none",
+      outlined: false,
+      lit: { on: "top", at: z, from: [x, y], to: [x + width, y + depth] },
+    });
+    return this;
+  }
+
+  /**
+   * Takes another drawing's bounds for its own, so the two come out in one
+   * frame with every spot in the same place: one to be laid over the other.
+   */
+  within(other: Scene): this {
+    this.#bounds = { ...other.#bounds };
     return this;
   }
 
@@ -286,7 +492,12 @@ export class Scene {
             : face.fill;
         const strokeWidth = face.outlined ? 1 : 0.5;
         const opacity = face.opacity ? ` opacity="${face.opacity}"` : "";
-        return `<path d="${face.d}" fill="${face.fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${opacity}/>`;
+        const shadow = face.lit ? this.#shadow(face.lit) : "";
+        return [
+          face.d &&
+            `<path d="${face.d}" fill="${face.fill}" stroke="${stroke}" stroke-width="${strokeWidth}"${opacity}/>`,
+          shadow && `<path d="${shadow}" opacity="${SHADE}"/>`,
+        ].join("");
       })
       .join("");
 

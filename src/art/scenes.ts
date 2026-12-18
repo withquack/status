@@ -41,9 +41,11 @@ import {
   treasure,
   tree,
   zzz,
+  type Facing,
 } from "./kit";
 import {
   BLOCK,
+  onScreen,
   Scene,
   type Art,
   type BlockKind,
@@ -389,9 +391,12 @@ function hytale(): Scene {
   // The way through is one sheet of light, brightest in the middle, and
   // it falls on the courtyard in front.
   scene
-    .patchLeft([8, 4, top], 8, 8, "#08bdba")
-    .patchLeft([9.5, 4, top + 1.5], 5, 5, "#3ddbd9")
-    .patchLeft([11, 4, top + 3], 2, 2, "#d9fbfb")
+    .bright(() =>
+      scene
+        .patchLeft([8, 4, top], 8, 8, "#08bdba")
+        .patchLeft([9.5, 4, top + 1.5], 5, 5, "#3ddbd9")
+        .patchLeft([11, 4, top + 3], 2, 2, "#d9fbfb"),
+    )
     .patchTop([8, 4, top], 8, 3, "#3ddbd9", 0.3);
   treasure(scene, [16.6, 5.2, top]);
   goose(scene, [1.5, 5.5, top], { wears: "guard" });
@@ -567,34 +572,119 @@ function archived(): Scene {
   const [x, y] = rackAt;
   rack(scene, rackAt, 3, "off");
   ice(scene, [x - 1, y - 1, top], [8, 7, 10.2]);
-  scene.box([x - 1, y - 1, top + 10.2], [8, 7, 0.7], kinds.snow.lip); // snowed on
+  scene.box([x - 1, y - 1, top + 10.2], [8, 7, 0.7], kinds.snow.lip, { outlined: true }); // snowed on
   goose(scene, gooseAt, { facing: "right", wears: "scarf" });
   return scene;
 }
 
-/** Migrate: a goose flies a server's chest in over the sea. */
-function migrate(): Scene {
-  const sea = ground(["ww.", "www", "www", "www", "www", ".ww"], {
+/**
+ * Migrate, between two shores: the old host's, of stone, where its rack
+ * stands dark, as it is stopped before it is copied; the sea; and ours,
+ * where the server's own rack waits for what is coming.
+ */
+function shores(): Scene {
+  const blocks = ground(["sswwwgd", "sswwwdg", "sswwgdg", "..wgdgd"], {
+    s: { kind: "stone" },
     w: { kind: "water" },
+    g: { kind: "grass" },
+    d: { kind: "grassDark" },
   });
-  const scene = new Scene().blocks(sea);
+  const scene = new Scene().blocks(blocks);
   const top = topOf();
+  // Light on the water.
   for (const [x, y, length] of [
-    [0.8, 4.5, 1.6],
-    [9.6, 3, 1.4],
-    [10.2, 13.5, 1],
-    [1.2, 17, 1.2],
-    [6.5, 22.6, 1.8],
+    [9, 2, 1.6],
+    [14.5, 5.2, 1.4],
+    [10, 9.6, 1.2],
+    [9, 13.8, 1.6],
   ]) {
     scene.patchTop([x, y, top], length, 0.6, "#a6c8ff", 0.7);
   }
-  // Its shadow on the water, the chest on two ropes, then the goose over it.
-  scene.patchTop([2.5, 6, top], 6, 7, "#000000", 0.2);
-  chest(scene, [2.5, 6.5, top + 2.4]);
+  rack(scene, [1, 0.6, top], 2, "off");
+  rack(scene, [21.2, 0.6, top], 3, "off");
+  return scene;
+}
+
+/** How far along x the goose carries the chest, from one shore to the other. */
+const crossing = 18;
+
+/** The goose carrying a server's chest, `share` of the way over, from 0 to 1. */
+function carry(scene: Scene, share: number): Scene {
+  const x = 2 + crossing * share;
+  const [y, top] = [6, topOf()];
+  chest(scene, [x, y, top + 2.4]);
   scene
-    .box([3.4, 8.3, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk)
-    .box([7.3, 8.3, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk);
-  goose(scene, [3.5, 4, top + 7.8], { pose: "flying" });
+    .box([x + 0.9, y + 1.8, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk)
+    .box([x + 4.8, y + 1.8, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk);
+  goose(scene, [x - 1.5, y, top + 7.8], { facing: "right", pose: "flying" });
+  return scene;
+}
+
+/** Moving in: half of the way over, for where nobody says how far it has got. */
+const migrate = (): Scene => carry(shores(), 0.5);
+
+/**
+ * The goose and the chest alone, at the old shore, to lay over `shores` and
+ * move as far as the copy has got (`travels`). Their shadow goes with them, as
+ * much of it as stays on the ground and clear of the racks the whole way over.
+ */
+const carrier = (): Scene =>
+  carry(new Scene().floor([2, 5.6, topOf()], 8, 8), 0).within(shores());
+
+/** Moved in: the chest stands at our rack, and the goose that brought it looks on. */
+function landed(): Scene {
+  const scene = shores();
+  const top = topOf();
+  chest(scene, [21.8, 7.6, top]);
+  goose(scene, [10.5, 12, top], { facing: "right" });
+  return scene;
+}
+
+/**
+ * A restore, between two islands, as on quack.host's Backups card: the one
+ * the backups are kept on, well away from the servers, and the server's
+ * own, its rack dark while its files are put back. It is Migrate's crossing
+ * the other way about, coming home. The chests that stay are the other
+ * backups: restoring one takes a copy, and leaves them all where they are.
+ */
+function isles(lights: "on" | "off" = "off", brought?: (scene: Scene) => void): Scene {
+  const top = topOf();
+  const scene = new Scene().blocks(floating(["ggg", "ggg"], 1, 0));
+  chest(scene, [5.6, 0.4, top]);
+  chest(scene, [5.6, 0.4, top + 5]);
+  scene.blocks(moved(floating(["gggg", "gggg", "gggg"], 1, 0), 0, 4));
+  brought?.(scene);
+  rack(scene, [0.8, 21.8, top], 3, lights);
+  return scene;
+}
+
+/** Where the chest hangs over the backups' island, and where it is set down at the server's rack. */
+const [lifted, setDown]: [Vec, Vec] = [
+  [3.4, 6, topOf()],
+  [8.4, 22.6, topOf()],
+];
+
+/** The goose bringing the chest, `share` of the way home, from 0 to 1. */
+function bring(scene: Scene, share: number): Scene {
+  const [x, y, top] = lifted.map((from, axis) => from + (setDown[axis] - from) * share);
+  chest(scene, [x, y, top + 2.4]);
+  scene
+    .box([x + 2.8, y + 0.4, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk)
+    .box([x + 2.8, y + 3.3, top + 7.4], [0.3, 0.3, 2.4], kinds.trunk);
+  goose(scene, [x + 1, y - 2.5, top + 7.8], { pose: "flying" });
+  return scene;
+}
+
+/** Being restored: half of the way home, for where nobody says how far it has got. */
+const restoring = (): Scene => bring(isles(), 0.5);
+
+/** The goose and the chest alone, over the backups' island, to lay over `isles` and move as far as the restore has got (`travels`). */
+const bringer = (): Scene => bring(new Scene(), 0).within(isles());
+
+/** Restored: the chest stands at the server's rack, lit again, and the goose that brought it behind it. */
+function restored(): Scene {
+  const scene = isles("on", (home) => goose(home, [4.2, 16.2, topOf()], { facing: "right" }));
+  chest(scene, setDown);
   return scene;
 }
 
@@ -733,6 +823,37 @@ function arrive(): Scene {
   return scene;
 }
 
+/**
+ * Who is on: the server's island, its rack lit, and a goose for each
+ * player, up to the five it has room for. With nobody on it is `plane`,
+ * the goose in its headset alone with the rack.
+ */
+const flock = (players: number) => (): Scene => {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, [8, 1, top], 3);
+  // The farthest first: what stands further down the island is in front.
+  flockPlaces
+    .slice(0, players)
+    .sort((a, b) => a.at[0] + a.at[1] - b.at[0] - b.at[1])
+    .forEach(({ at: [x, y], facing }) => goose(scene, [x, y, top], { facing }));
+  return scene;
+};
+
+/**
+ * Where each stands, in the order they come, so whoever was there stays put.
+ * The picture is there to be counted, so two thirds of every goose shows with
+ * all five on, and the rack's lights do. None reaches past the island's own
+ * sides: pictures are centered, so the ground would move as one came on.
+ */
+const flockPlaces: { at: [x: number, y: number]; facing: Facing }[] = [
+  { at: [16.8, 0], facing: "left" },
+  { at: [4.8, 10.4], facing: "right" },
+  { at: [17.6, 12], facing: "right" },
+  { at: [8.8, 18.4], facing: "right" },
+  { at: [0, 5.6], facing: "left" },
+];
+
 /** Asked to join: the door in the wall, shut, and the goose at it with its letter. */
 function knock(): Scene {
   const scene = new Scene().blocks(wall());
@@ -833,6 +954,13 @@ const moments = framed(
     suspended,
     archived,
     migrate,
+    shores,
+    carrier,
+    landed,
+    restoring,
+    isles,
+    bringer,
+    restored,
     login,
     email,
     closed,
@@ -843,6 +971,11 @@ const moments = framed(
     down,
     works,
     arrive,
+    flock1: flock(1),
+    flock2: flock(2),
+    flock3: flock(3),
+    flock4: flock(4),
+    flock5: flock(5),
     knock,
     welcome,
   },
@@ -862,3 +995,30 @@ export const scenes = {
 } satisfies Record<string, () => Art>;
 
 export type SceneName = keyof typeof scenes;
+
+/**
+ * The pictures that move over another by how far something has got: how far
+ * each goes from none of it to all of it, as a share of the frame's width
+ * and of its height. It is moved by a transform, so nothing around it is.
+ */
+export const travels: Partial<Record<SceneName, { x: number; y: number }>> = {
+  carrier: (([x, y]) => ({
+    x: x / cards.frame.width,
+    y: y / cards.frame.height,
+  }))(onScreen([crossing, 0, 0])),
+  bringer: (([x, y]) => ({
+    x: x / cards.frame.width,
+    y: y / cards.frame.height,
+  }))(onScreen([setDown[0] - lifted[0], setDown[1] - lifted[1], 0])),
+};
+
+/**
+ * The picture of a running server, by how many are playing: a goose for
+ * each, up to the five the island has room for. Not told how many, it is
+ * the one that counts nobody.
+ */
+export const whoIsOn = (playing?: number): SceneName => {
+  if (playing === undefined) return "arrive";
+  if (playing < 1) return "plane";
+  return `flock${Math.min(Math.floor(playing), 5)}` as SceneName;
+};
