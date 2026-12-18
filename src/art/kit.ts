@@ -32,7 +32,7 @@ export const kinds = {
   dirt: { top: "#7d573d", ...dirt },
   stone: { top: "#8d8d8d", left: "#6f6f6f", right: "#525252" },
   deepStone: { top: "#6f6f6f", left: "#5a5a5a", right: "#424242" },
-  bedrock: { top: "#525252", left: "#393939", right: "#262626" },
+  bedrock: { top: "#525252", left: "#424242", right: "#333333" },
   concrete: { top: "#c6c6c6", left: "#a8a8a8", right: "#8d8d8d" },
   water: { top: "#4589ff", left: "#0f62fe", right: "#0043ce" },
   trunk: { top: "#7d573d", left: "#5c3d28", right: "#46301f" },
@@ -82,7 +82,8 @@ export function ground(
  * A floating piece of land. In the map, g is grass, G and H are grass
  * one and two blocks higher, and w is water. The land is thickest in the
  * middle, `thickness` blocks under the surface at most, and thins out
- * toward the edges, to `thinnest` blocks at least.
+ * toward the edges, to `thinnest` blocks at least. A block that would show
+ * only as a sliver under the one in front of it is left out.
  */
 export function floating(
   surface: string[],
@@ -90,22 +91,38 @@ export function floating(
   thinnest = 1,
 ): Map<string, BlockKind> {
   const blocks = new Map<string, BlockKind>();
-  const centerX = (Math.max(...surface.map((row) => row.length)) - 1) / 2;
+  const width = Math.max(...surface.map((row) => row.length));
+  const centerX = (width - 1) / 2;
   const centerY = (surface.length - 1) / 2;
+  const isLand = (x: number, y: number) => (surface[y]?.[x] ?? ".") !== ".";
+  const depthAt = (x: number, y: number): number => {
+    const distance = Math.hypot(x - centerX, y - centerY);
+    const jitter = (((x * 7 + y * 13) % 5) - 2) * 0.35;
+    let depth = Math.min(
+      thickness,
+      Math.max(thinnest, Math.round(thickness + 0.4 - 1.1 * distance + jitter)),
+    );
+    // How far down the columns in front hide each of its two sides, in blocks:
+    // a step forward stands three sevenths of a block lower on screen.
+    const hidden = [1, 0].map((left) => {
+      let down = 0;
+      for (let step = 0; step < width; step++) {
+        for (const [ax, ay] of [[x + step, y + step], [x + step + 1 - left, y + step + left]]) {
+          if (ax + ay > x + y && isLand(ax, ay))
+            down = Math.max(down, depthAt(ax, ay) + ((ax + ay - x - y) * 3) / 7);
+        }
+      }
+      return down;
+    });
+    while (depth > thinnest && hidden.some((down) => depth > down && depth - down < 0.5)) depth--;
+    return depth;
+  };
 
   surface.forEach((row, y) => {
     [...row].forEach((cell, x) => {
       if (cell === ".") return;
       const top = cell === "H" ? 2 : cell === "G" ? 1 : 0;
-      const distance = Math.hypot(x - centerX, y - centerY);
-      const jitter = (((x * 7 + y * 13) % 5) - 2) * 0.35;
-      const depth = Math.min(
-        thickness,
-        Math.max(
-          thinnest,
-          Math.round(thickness + 0.4 - 1.1 * distance + jitter),
-        ),
-      );
+      const depth = depthAt(x, y);
 
       for (let z = top; z >= -depth; z--) {
         let kind: BlockKind;
@@ -224,7 +241,9 @@ const darkWood: Shade = { top: "#7d573d", left: "#5c3d28", right: "#46301f" };
 const iron: Shade = { top: "#e0e0e0", left: "#c6c6c6", right: "#a8a8a8" };
 const steel: Shade = { top: "#a8a8a8", left: "#8d8d8d", right: "#6f6f6f" };
 const gold: Shade = kinds.gold;
-const casing: Shade = { top: "#525252", left: "#393939", right: "#262626" };
+// Its darkest side is a step lighter than Layer, which most pictures stand on:
+// a side in Layer's own gray is a hole in the picture.
+const casing: Shade = { top: "#6f6f6f", left: "#525252", right: "#393939" };
 const red: Shade = { top: "#ff8389", left: "#fa4d56", right: "#da1e28" };
 const paper: Shade = { top: "#ffffff", left: "#f4f4f4", right: "#c6c6c6" };
 
@@ -234,7 +253,7 @@ const paper: Shade = { top: "#ffffff", left: "#f4f4f4", right: "#c6c6c6" };
 
 export interface GooseOptions {
   facing?: Facing;
-  /** A horned helmet, a headset with a microphone, a hard hat, a guard's steel cap, or a scarf. */
+  /** A horned helmet, a headset with a microphone, a hard hat, a guard's crested steel cap, or a scarf. */
   wears?: "helmet" | "headset" | "hardHat" | "guard" | "scarf";
   /** What it carries in its bill: a key, a letter, or a bill, paid or to pay. */
   holds?: "key" | "letter" | "paid" | "unpaid";
@@ -346,11 +365,19 @@ export function goose(scene: Scene, at: Vec, options: GooseOptions = {}) {
       .box([3, 9.2, 7.8], [0.8, 0.8, 0.8], casing); // microphone
   }
 
-  if (options.wears === "hardHat" || options.wears === "guard") {
-    const metal = options.wears === "guard" ? steel : gold;
+  if (options.wears === "hardHat") {
     pen
-      .box([0.5, 5.5, 10], [3, 4.5, 0.6], metal) // brim
-      .box([1, 6, 10.6], [2, 3, 1.2], metal); // crown
+      .box([0.6, 5.6, 10], [2.8, 3.6, 1.6], gold) // shell
+      .box([1.2, 6.2, 11.6], [1.6, 2.4, 0.6], gold) // and the top of it
+      .box([0.6, 9.2, 10], [2.8, 1.4, 0.5], gold); // peak, over the bill
+  }
+
+  if (options.wears === "guard") {
+    pen
+      .box([0.7, 5.6, 10], [2.6, 3.7, 1.2], steel) // cap
+      .box([3, 5.6, 8.1], [0.4, 1.2, 1.8], steel) // cheek plate, behind the eye
+      .box([1.5, 4.9, 10.2], [1, 0.7, 2.4], red) // crest, down the back
+      .box([1.5, 5.6, 11.2], [1, 3.4, 1.4], red); // and over the top
   }
 
   if (options.holds === "key") {
@@ -427,8 +454,8 @@ export function pickaxe(scene: Scene, [x, y, z]: Vec) {
   scene
     .box([x, y, z], [1, 1, 5], darkWood) // handle
     .box([x - 2, y, z + 4], [1, 1, 1], steel) // far tip
-    .box([x - 2, y, z + 5], [5, 1, 1], iron) // head
-    .box([x + 2, y, z + 4], [1, 1, 1], steel); // near tip
+    .box([x + 2, y, z + 4], [1, 1, 1], steel) // near tip
+    .box([x - 2, y, z + 5], [5, 1, 1], iron); // head
 }
 
 /** A sword planted point-down. */
@@ -457,15 +484,24 @@ export function treasure(scene: Scene, [x, y, z]: Vec) {
     .box([x, y, z + 1.5], [2.6, 2.6, 0.9], gold); // heaped with gold
 }
 
-/** A shield, standing guard. */
+/** A shield to hang on a wall, 7 units wide: its point is the middle of its foot. */
 export function shield(scene: Scene, [x, y, z]: Vec) {
   const blue: Shade = { top: "#78a9ff", left: "#4589ff", right: "#0f62fe" };
-  scene
-    .box([x + 2, y, z], [1, 1, 1], blue) // point
-    .box([x + 1, y, z + 1], [3, 1, 1], blue)
-    .box([x, y, z + 2], [5, 1, 4], blue) // face
-    .patchLeft([x + 2.5, y + 1, z + 0.4], 2.5, 5.6, "#0f62fe") // darker half
-    .patchLeft([x + 1.7, y + 1, z + 3.2], 1.6, 1.6, "#ffffff"); // boss
+  // From the point up: how far in from each side a step starts, and how tall it is.
+  const steps = [
+    [2.5, 0.8],
+    [1.5, 0.9],
+    [0.7, 1],
+    [0, 3.8],
+  ];
+  let foot = z;
+  for (const [inset, height] of steps) {
+    scene
+      .box([x + inset, y, foot], [7 - inset * 2, 0.8, height], blue)
+      .patchLeft([x + 3.5, y + 0.8, foot], 3.5 - inset, height, "#0f62fe"); // its darker half
+    foot += height;
+  }
+  scene.box([x + 2.5, y + 0.8, z + 3], [2, 0.4, 2], gold); // boss
 }
 
 /**
@@ -639,6 +675,29 @@ export function longship(
     .side([3.5, 19.6, 7.8], 0.5, 0.5, gold.top);
 }
 
+/**
+ * A rowing boat, moored by its bow to a post in the water. `crew` is
+ * called before its near side is drawn, with the spot where a passenger
+ * stands; `at` is the water's surface at the boat's back corner.
+ */
+export function boat(scene: Scene, at: Vec, options: { facing?: Facing; crew?: (deck: Vec) => void } = {}) {
+  const rope: Shade = { top: "#f2e3c6", left: "#e8d5b0", right: "#c9b48a" };
+  const pen = place(scene, at, options.facing)
+    .box([0, 0, 0], [6, 12, 0.8], darkWood) // floor
+    .box([0, 0, 0.8], [6, 0.8, 2.2], wood) // stern
+    .box([0, 0.8, 0.8], [0.8, 11.2, 2.2], wood); // far side
+  options.crew?.(pen.spot([1, 1, 0.8]));
+  pen
+    .box([0.8, 11.2, 0.8], [4.4, 0.8, 2.2], wood) // where it narrows to the bow
+    .box([5.2, 0.8, 0], [0.8, 11.2, 3], wood) // near side
+    .side([6, 0.8, 1.8], 11.2, 0.5, "#f4f4f4") // a white line along it
+    .box([1, 12, 0], [4, 1.4, 3], wood) // bow
+    .box([2.1, 13.4, 0], [1.8, 1, 3.4], wood)
+    .box([2.85, 14.4, 2.4], [0.3, 3, 0.3], rope) // its rope, taut
+    .box([2.4, 17.4, 0], [1.2, 1.2, 5], darkWood) // the post
+    .box([2.2, 17.2, 2], [1.6, 1.6, 0.9], rope); // and the rope round it
+}
+
 /** A flower: a single unit of color on the lawn. */
 export function flower(
   scene: Scene,
@@ -784,7 +843,7 @@ export function countdown(scene: Scene, [x, y, z]: Vec, time: string) {
  */
 export function zzz(scene: Scene, [x, y, z]: Vec) {
   const night: Shade = { top: "#d0e2ff", left: "#a6c8ff", right: "#78a9ff" };
-  const glyph = ["####", "..#.", ".#..", "####"];
+  const glyph = ["#####", "...#.", "..#..", ".#...", "#####"];
   const letter = (ox: number, oz: number, dot: number) => {
     // The lowest row first, so each row is painted before the one on it.
     [...glyph].reverse().forEach((row, line) => {
@@ -798,8 +857,8 @@ export function zzz(scene: Scene, [x, y, z]: Vec) {
       });
     });
   };
-  letter(0, 0, 0.7);
-  letter(-4.6, 3.6, 1);
+  letter(0, 0, 0.6);
+  letter(-4.4, 3.8, 0.9);
 }
 
 /**
@@ -951,11 +1010,14 @@ export function lighthouse(scene: Scene, [x, y, z]: Vec, lit = true) {
     .box([x - 0.25, y - 0.25, z + 11], [5.5, 5.5, 0.6], casing) // gallery
     .box([x + 1.25, y + 1.25, z + 11.6], [2.5, 2.5, 2.2], lamp); // lamp room
   if (lit) {
-    // Its light, as dashes out both ways.
-    for (const out of [1, 3.4]) {
+    // Its light, out both ways, breaking up as it goes.
+    for (const [out, length] of [
+      [0.6, 3],
+      [4.4, 1.2],
+    ]) {
       scene
-        .box([x + 3.75 + out, y + 2.2, z + 12.4], [1.6, 0.6, 0.6], lamp)
-        .box([x + 2.2, y + 3.75 + out, z + 12.4], [0.6, 1.6, 0.6], lamp);
+        .box([x + 3.75 + out, y + 2.1, z + 12.3], [length, 0.8, 0.8], lamp)
+        .box([x + 2.1, y + 3.75 + out, z + 12.3], [0.8, length, 0.8], lamp);
     }
   }
   scene
@@ -967,9 +1029,11 @@ export function lighthouse(scene: Scene, [x, y, z]: Vec, lit = true) {
 export function storm(scene: Scene, [x, y, z]: Vec) {
   const cloud: Shade = { top: "#8d8d8d", left: "#6f6f6f", right: "#525252" };
   scene
-    .box([x + 2.4, y + 1.5, z - 7], [1.1, 0.5, 3.2], gold) // the bolt, from its point up
-    .box([x + 2.4, y + 1.5, z - 3.8], [2.4, 0.5, 1], gold)
-    .box([x + 3.7, y + 1.5, z - 2.8], [1.1, 0.5, 2.8], gold)
+    .box([x + 2, y + 1.5, z - 7.6], [0.7, 0.5, 1.6], gold) // the bolt, from its point up
+    .box([x + 2, y + 1.5, z - 6], [1.5, 0.5, 1.5], gold)
+    .box([x + 2, y + 1.5, z - 4.5], [3.6, 0.5, 1.2], gold)
+    .box([x + 3.4, y + 1.5, z - 3.3], [1.7, 0.5, 1.6], gold)
+    .box([x + 4.1, y + 1.5, z - 1.7], [1.7, 0.5, 1.7], gold)
     .box([x, y + 0.5, z], [8, 3.5, 2.2], cloud) // the cloud
     .box([x + 1.5, y, z + 2.2], [4.5, 3, 1.5], cloud);
 }
@@ -988,12 +1052,27 @@ export function toolbox(scene: Scene, [x, y, z]: Vec) {
 /**
  * A door, drawn on the front of a wall: `at` is its lower corner there. It
  * is shut, with a lock that takes a key; or shut for good, two boards
- * nailed across it.
+ * nailed across it; or open, swung out on its hinges, with the light from
+ * inside falling on the ground before it.
  */
-export function door(scene: Scene, [x, y, z]: Vec, boarded = false) {
-  scene
-    .patchLeft([x - 0.7, y, z], 8.4, 9.7, "#393939") // the stone it is set in
-    .patchLeft([x, y, z], 7, 9, darkWood.left);
+export function door(scene: Scene, [x, y, z]: Vec, how: boolean | "open" = false) {
+  scene.patchLeft([x - 0.7, y, z], 8.4, 9.7, "#393939"); // the stone it is set in
+  if (how === "open") {
+    scene
+      .patchLeft([x, y, z], 7, 9, "#f1c21b") // the light inside
+      .patchLeft([x + 1.2, y, z], 4.6, 7.6, "#fddc69")
+      .patchTop([x, y, z], 7, 5, "#f1c21b", 0.35) // and on the ground before it
+      .box([x - 0.6, y, z], [0.6, 6.4, 9], darkWood); // the door, swung out
+    for (const plank of [1.6, 3.2, 4.8]) {
+      scene.patchRight([x, y + plank - 0.1, z], 0.2, 9, darkWood.top);
+    }
+    scene
+      .patchRight([x, y, z + 1.6], 6.4, 0.7, steel.right) // iron bands
+      .patchRight([x, y, z + 6.6], 6.4, 0.7, steel.right);
+    return;
+  }
+  const boarded = how === true;
+  scene.patchLeft([x, y, z], 7, 9, darkWood.left);
   for (const plank of [1.75, 3.5, 5.25]) {
     scene.patchLeft([x + plank - 0.1, y, z], 0.2, 9, darkWood.right);
   }

@@ -258,8 +258,8 @@ export class Scene {
 
   /**
    * The finished drawing as a standalone SVG document. Given a `frame`,
-   * the drawing is stood on its bottom edge and either centered or pushed
-   * to the right, so that drawings sharing a frame come out at one scale
+   * the drawing is stood on its bottom edge and centered or pushed to
+   * either side, so that drawings sharing a frame come out at one scale
    * and on one line.
    */
   render(

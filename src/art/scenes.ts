@@ -102,7 +102,7 @@ function island(): Art {
 /* Why QuackHost                                                       */
 /* ------------------------------------------------------------------ */
 
-/** The machine room: three racks, lights on, and the goose who minds them. */
+/** The machine room: three racks, lights on, and the goose in its hard hat who mends them. */
 function hardware(): Scene {
   const scene = new Scene();
   const floor = 2;
@@ -125,7 +125,7 @@ function protection(): Scene {
   blocks.set("5,0,3", kinds.stone);
 
   const scene = new Scene().blocks(blocks);
-  shield(scene, [3, 4, 5.6]);
+  shield(scene, [8.5, 4, 4.9]);
   goose(scene, [7, 0, topOf(2)], { facing: "right", wears: "guard" });
   return scene;
 }
@@ -189,6 +189,12 @@ function address(): Scene {
 /* The closing call: launch in two minutes                             */
 /* ------------------------------------------------------------------ */
 
+/*
+ * On no page while ordering is not open: its 2:00 board promises a speed,
+ * so quack.host's closing panel shows `email`, for the waitlist's one
+ * email, until the Client Portal takes orders (land d947885).
+ */
+
 function launch(): Art {
   const scene = new Scene();
   const floor = 2;
@@ -220,11 +226,11 @@ function java(): Scene {
 
   const scene = new Scene().blocks(blocks);
   const top = topOf();
-  flower(scene, [5, 13, top], "pink");
-  flower(scene, [16.5, 5.5, top], "purple");
-  flower(scene, [9, 17.5, top], "yellow");
-  goose(scene, [10.5, 5, top]);
-  pickaxe(scene, [18, 12, top]);
+  flower(scene, [17.5, 7, top], "purple");
+  pickaxe(scene, [6, 14.5, top]);
+  goose(scene, [11, 4.5, top]);
+  flower(scene, [17, 13, top], "pink");
+  flower(scene, [9.5, 17.5, top], "yellow");
   return scene;
 }
 
@@ -523,16 +529,16 @@ function crashed(): Scene {
   rack(scene, [x, y + 1.2, top + 3], 1, "fault");
   rack(scene, [x, y, top + 6], 1, "fault");
   // Smoke, thinning as it rises.
-  const smoke = { top: "#a8a8a8", left: "#8d8d8d", right: "#6f6f6f" };
+  const smoke = { top: "#c6c6c6", left: "#a8a8a8", right: "#8d8d8d" };
   scene
     .box([x + 1, y + 1, top + 9.3], [2, 2, 2], smoke)
     .box([x + 2.9, y + 1.5, top + 11.5], [1.5, 1.5, 1.5], smoke)
     .box([x + 4.6, y + 1.2, top + 12.8], [1, 1, 1], smoke);
   goose(scene, gooseAt, { facing: "right", wears: "headset" });
-  bubble(scene, [5.2, 12.6, top + 11.6], {
+  bubble(scene, [4.4, 10.4, top + 11.6], {
     says: "!",
-    size: [5, 3.8],
-    tail: 3,
+    size: [5, 3.3],
+    tail: 3.2,
   });
   return scene;
 }
@@ -543,7 +549,7 @@ function suspended(): Scene {
   const top = topOf();
   const [x, y] = rackAt;
   rack(scene, rackAt, 3, "off");
-  padlock(scene, [x + 1.5, y + 5, top + 3.4]);
+  padlock(scene, [x + 1.5, y + 5, top + 4.6]);
   barrier(scene, [6, 8.2, top], { length: 13 });
   goose(scene, [1.5, 11, top], { facing: "right", wears: "guard" });
   return scene;
@@ -684,17 +690,17 @@ const rock = () =>
 /** Everything is up: the lighthouse is lit. */
 function up(): Scene {
   const scene = new Scene().blocks(rock());
-  goose(scene, [4.5, 4.4, topOf(1)]);
-  lighthouse(scene, [10.5, 4.5, topOf(1)], true);
+  lighthouse(scene, [4.2, 10.7, topOf(1)], true);
+  goose(scene, [11.8, 4.2, topOf(1)]);
   return scene;
 }
 
 /** Something is down: the light is out, under a storm. */
 function down(): Scene {
   const scene = new Scene().blocks(rock());
-  goose(scene, [4.5, 4.4, topOf(1)], { wears: "hardHat" });
-  lighthouse(scene, [10.5, 4.5, topOf(1)], false);
-  storm(scene, [0, 15.5, topOf(1) + 11.5]);
+  storm(scene, [12, 1, topOf(1) + 12]);
+  lighthouse(scene, [4.2, 10.7, topOf(1)], false);
+  goose(scene, [11.8, 4.2, topOf(1)], { wears: "hardHat" });
   return scene;
 }
 
@@ -703,10 +709,43 @@ function works(): Scene {
   const scene = new Scene();
   const floor = 2;
   tiles(scene, ["ccccc", "ccccc", "ccccc", "ccccc"], kinds.concrete, floor);
-  barrier(scene, [3, 1.5, floor], { length: 14, stripes: "hazard" });
-  toolbox(scene, [1.5, 8.5, floor]);
-  goose(scene, [9, 4, floor], { wears: "hardHat" });
-  cone(scene, [15.5, 11.5, floor]);
+  barrier(scene, [4, 1.5, floor], { length: 14, stripes: "hazard" });
+  goose(scene, [1.5, 7, floor], { facing: "right", wears: "hardHat" });
+  cone(scene, [16, 6.5, floor]);
+  toolbox(scene, [12.5, 11.8, floor]);
+  return scene;
+}
+
+/* ------------------------------------------------------------------ */
+/* Moments: joining someone's server                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Come and play: the server's island, its rack lit, the goose in its
+ * headset minding it, and a second goose come to join, at its edge.
+ */
+function arrive(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, [8, 1, top], 3);
+  goose(scene, [0.5, 9.5, top], { facing: "right", wears: "headset" });
+  goose(scene, [18.8, 4.2, top]);
+  return scene;
+}
+
+/** Asked to join: the door in the wall, shut, and the goose at it with its letter. */
+function knock(): Scene {
+  const scene = new Scene().blocks(wall());
+  door(scene, [1.2, 4, topOf()]);
+  goose(scene, [11, 4.4, topOf()], { holds: "letter" });
+  return scene;
+}
+
+/** Let in: the same door, open, the light from inside on the path, and the goose in it. */
+function welcome(): Scene {
+  const scene = new Scene().blocks(wall());
+  door(scene, [1.2, 4, topOf()], "open");
+  goose(scene, [3, 4.6, topOf()]);
   return scene;
 }
 
@@ -803,6 +842,9 @@ const moments = framed(
     up,
     down,
     works,
+    arrive,
+    knock,
+    welcome,
   },
   cards.frame,
 );

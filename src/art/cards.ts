@@ -116,7 +116,7 @@ function trimmed(art: Art, padding = 4): Art {
   const xs: number[] = [];
   const ys: number[] = [];
   for (const [, d] of body.matchAll(/ d="([^"]+)"/g))
-    for (const [, x, y] of d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)) {
+    for (const [, x, y] of d.matchAll(/(-?[\d.]+(?:e-?\d+)?) (-?[\d.]+(?:e-?\d+)?)/g)) {
       xs.push(Number(x));
       ys.push(Number(y));
     }
