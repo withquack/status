@@ -1,5 +1,6 @@
 ---
 // Copied from land (src/components/art.astro) by land.mjs. Change it there, then run `node land.mjs`.
+import { createHash } from "node:crypto";
 import { scenes, type SceneName } from "../art/scenes";
 
 /**
@@ -35,6 +36,10 @@ const {
   class: className,
 } = Astro.props;
 const art = scenes[name]();
+// The address changes with the drawing, so a redraw shows at once, and never
+// beside pictures still kept from before it (public/_headers).
+const version = createHash("sha256").update(art.svg).digest("hex").slice(0, 8);
+const src = `/art/${name}.svg?v=${version}`;
 // Whole numbers: the attributes only take integers.
 const scale = (width ?? art.width) / art.width;
 const renderedWidth = Math.round(art.width * scale);
@@ -45,7 +50,7 @@ const renderedHeight = Math.round(art.height * scale);
   snap ? (
     <span class:list={["snap", className]} style={`--ratio: ${art.height / art.width}`}>
       <img
-        src={`/art/${name}.svg`}
+        src={src}
         alt={alt}
         width={renderedWidth}
         height={renderedHeight}
@@ -55,7 +60,7 @@ const renderedHeight = Math.round(art.height * scale);
     </span>
   ) : (
     <img
-      src={`/art/${name}.svg`}
+      src={src}
       alt={alt}
       width={renderedWidth}
       height={renderedHeight}
