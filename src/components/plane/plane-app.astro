@@ -63,7 +63,7 @@ const wide = (out: boolean) => out && "wide";
 ---
 
 <div aria-hidden="true" class:list={["plane", `k-${screen}`, crashed && "crashed"]}>
-  <div class:list={["stage", tones[tone].box]}>
+  <div class:list={["ground", tones[tone].box]}>
     <div class="group">
       {screen === "console" && (
         <>
@@ -233,7 +233,7 @@ const wide = (out: boolean) => out && "wide";
   }
 
   /* Every length in the picture is a number of --u, a pixel. */
-  .stage {
+  .ground {
     --u: 1px;
     position: relative;
     height: calc(100cqi * 10 / 16);
@@ -778,7 +778,7 @@ const wide = (out: boolean) => out && "wide";
   /* A box with no room for that at a unit a pixel, as beside another in a
      window 1280 wide, has it at four fifths: on whole pixels at 125% too. */
   @container plane (width < 640px) {
-    .stage {
+    .ground {
       --u: 0.8px;
     }
   }
@@ -789,13 +789,13 @@ const wide = (out: boolean) => out && "wide";
    * ---------------------------------------------------------------- */
 
   @container plane (width < 512px) {
-    .stage .wide,
+    .ground .wide,
     .th,
     .count {
       display: none;
     }
 
-    .stage {
+    .ground {
       --u: min(calc(100cqi / 330), 1.1px);
       font-size: calc(10 * var(--u));
     }
