@@ -48,12 +48,12 @@ export const plural = (count: number, word: string) => `${count} ${word}${count 
 export const minute = 60_000;
 
 export const time = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short" });
-const dayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" });
-export const utcDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", timeZone: "UTC" });
-export const utcDayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long" });
+const dayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric" });
+export const utcDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", timeZone: "UTC" });
+export const utcDayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-/** A moment in the reader's own time: 14:02 today, Nov 29, 23:51 this year, Nov 18, 2025, before. */
+/** A moment in the reader's own time: 14:02 today, November 29, 23:51 this year, November 18, 2025, before. */
 export function when(iso: string) {
   const date = new Date(iso);
   const now = new Date();
@@ -194,19 +194,21 @@ function section(title: string, body: string) {
  * row and under the last, each row a whole multiple of 4px tall.
  */
 function table(head: string[], rows: string[][]) {
-  const cell = "px-4 pt-[calc(1rem-1px)] align-top font-normal whitespace-nowrap border-t border-subtle";
+  // 8px between two cells on the smallest phone, as design's Table, so a table of two columns fits it.
+  const sides = "px-4 max-[22rem]:not-first:pl-2 max-[22rem]:not-last:pr-2";
+  const cell = "pt-[calc(1rem-1px)] align-top font-normal whitespace-nowrap border-t border-subtle";
   const body = rows
     .map((row, index) => {
       const pad = index === rows.length - 1 ? "border-b pb-[calc(1rem-1px)]" : "pb-4";
       return `<tr>${row
         .map((value, column) =>
-          column ? `<td class="${cell} ${pad}">${value}</td>` : `<th scope="row" class="${cell} ${pad}">${value}</th>`,
+          column ? `<td class="${sides} ${cell} ${pad}">${value}</td>` : `<th scope="row" class="${sides} ${cell} ${pad}">${value}</th>`,
         )
         .join("")}</tr>`;
     })
     .join("");
   return `<div class="mt-4 overflow-x-auto"><table class="w-full border-separate border-spacing-0 text-left type-body-01">
-    <thead><tr class="bg-layer-02">${head.map((name) => `<th scope="col" class="whitespace-nowrap px-4 py-3 type-heading-01">${name}</th>`).join("")}</tr></thead>
+    <thead><tr class="bg-layer-02">${head.map((name) => `<th scope="col" class="whitespace-nowrap ${sides} py-3 type-heading-01">${name}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody>
   </table></div>`;
 }
@@ -368,8 +370,8 @@ function outagesSection(machine: Machine) {
 }
 
 /**
- * When an outage started or ended, in the reader's own time and always to the minute: 14:02 today, Nov 29, 23:51
- * this year, Dec 29, 2025, 23:51 before. An end on another day than its start always says its day.
+ * When an outage started or ended, in the reader's own time and always to the minute: 14:02 today, November 29, 23:51
+ * this year, December 29, 2025, 23:51 before. An end on another day than its start always says its day.
  */
 function moment(date: Date, withDay = false) {
   const now = new Date();
@@ -398,7 +400,7 @@ function responseSection(machine: Machine) {
     table(
       ["From", ...(several ? timed.map((check) => esc(check.name)) : ["Answers in"])],
       places.map((key) => [
-        `<span class="flex h-8 items-center gap-3">${placeTile(key)}${place(key)}</span>`,
+        `<span class="flex h-8 items-center gap-3 max-[22rem]:gap-2">${placeTile(key)}${place(key)}</span>`,
         ...timed.map((check) => `<span class="flex h-8 items-center">${average(check, key)}</span>`),
       ]),
     ),
