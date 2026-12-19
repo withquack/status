@@ -12,9 +12,8 @@ export type Load = NonNullable<Machine["load"]>;
 export type State = Machine["state"];
 
 /**
- * The figures, from the function beside the page (functions/api/service-status.ts), on the same site: this path,
- * with no slash after it, is the only one Cloudflare Pages hands the function. In dev the page asks with one, and the
- * dev server passes the question on (see astro.config.mjs).
+ * The figures, from the function beside the page (functions/api/service-status.ts), on the same site. In dev the page
+ * asks with a slash after the path, and the dev server passes the question on (see astro.config.mjs).
  */
 export const statusApi = "/api/service-status";
 

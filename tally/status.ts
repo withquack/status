@@ -4,8 +4,8 @@
  *
  * A check is on a machine when New Relic has a host by the check's name (teal's check is called `teal`) or by the name
  * in its target's address (a check on `greylag.quack.host:2022` is on `greylag`). New Relic's hosts are its last good
- * answer, kept through its outages, so a machine's checks stay together. Any other check stands alone under its own
- * name, as `vault.quack.host` does: a site, not a machine.
+ * answer, kept through its outages, and through a machine's own (round.ts), so a machine's checks stay together. Any
+ * other check stands alone under its own name, as `vault.quack.host` does: a site, not a machine.
  */
 import type { Check, Notice, Outage, Report, State } from "./hetrixtools.ts";
 import type { Load } from "./newrelic.ts";
@@ -55,11 +55,14 @@ export type ServiceStatus = {
   }[];
 };
 
+/** The names New Relic may have a check's machine by: the check's own, and the one in its target's address. */
+export const namesOf = (check: Check) => [check.name.toLowerCase(), check.label];
+
 export function build(figures: Figures): ServiceStatus {
   const hosts = figures.load?.machines ?? new Map<string, Load>();
   const groups = new Map<string, { name: string; load: Load | null; checks: Check[] }>();
   for (const check of figures.state?.checks ?? []) {
-    const machine = [check.name.toLowerCase(), check.label].find((name) => name !== null && hosts.has(name)) ?? null;
+    const machine = namesOf(check).find((name) => name !== null && hosts.has(name)) ?? null;
     const key = machine ? `machine ${machine}` : `check ${check.id}`;
     let group = groups.get(key);
     if (!group) {

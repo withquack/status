@@ -115,7 +115,9 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
     for (let page = 1; ; page++) {
       const body = await get<Paged & Record<string, unknown>>(path, { ...query, per_page: perPage, page });
       if (!body) return items;
-      items.push(...((body[field] as T[] | undefined) ?? []));
+      // None is a 204, so an answer without its list is one we cannot read, not an empty list.
+      if (!Array.isArray(body[field])) throw new Error(`HetrixTools ${path}: an answer with no ${field}`);
+      items.push(...(body[field] as T[]));
       if (!body.meta?.pagination?.next) return items;
     }
   }
@@ -157,18 +159,20 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
         name: monitor.name,
         label: labelOf(monitor.target),
         state: stateOf(monitor),
-        since: monitor.last_status_change || null,
+        since: monitor.last_status_change ? seconds(monitor.last_status_change) : null,
       }));
     },
 
     /** A check's last 30 days, day by day. */
     async report(id: string): Promise<Report> {
-      const report = (await get<RawReport>(`/uptime-monitors/${id}/report`, { days: 30 })) ?? {};
+      const path = `/uptime-monitors/${id}/report`;
+      const report = (await get<RawReport>(path, { days: 30 })) ?? { data: {} };
+      if (!report.data) throw new Error(`HetrixTools ${path}: an answer with no data`);
       const byKey = <T>(entries: Record<string, T>) =>
         Object.entries(entries).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
       return {
         uptime: report.summary?.uptime?.percentage ?? null,
-        days: byKey(report.data ?? {}).map(([date, day]) => ({
+        days: byKey(report.data).map(([date, day]) => ({
           date,
           uptime: day.uptime?.percentage ?? null,
           outages: day.uptime?.downtimes ?? 0,
@@ -189,8 +193,8 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
       });
       return downtimes
         .map((downtime) => ({
-          start: downtime.start,
-          end: downtime.end || null,
+          start: seconds(downtime.start),
+          end: downtime.end ? seconds(downtime.end) : null,
           maintenance: downtime.maintenance ?? false,
         }))
         .sort((a, b) => b.start - a.start);
@@ -213,6 +217,16 @@ export function labelOf(target: string | null): string | null {
   }
   host = host.replace(/:\d+$/, "").replace(/\.$/, "");
   return ourAddress.exec(host)?.[1] ?? null;
+}
+
+/**
+ * A time of HetrixTools', which is in seconds. Anything else fails the part it is in, which keeps its last good
+ * figures: let through, it would stop every round where the answer is put together.
+ */
+function seconds(time: number): number {
+  const value = Number(time);
+  if (!Number.isFinite(value)) throw new Error(`HetrixTools: ${JSON.stringify(time)} is not a time in seconds`);
+  return value;
 }
 
 function stateOf(monitor: RawMonitor): State {

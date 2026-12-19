@@ -17,7 +17,7 @@
  */
 import { HetrixToolsError, type Check, type HetrixTools, type Notice, type Outage, type Report } from "./hetrixtools.ts";
 import type { Load, NewRelic } from "./newrelic.ts";
-import { build, type Figures } from "./status.ts";
+import { build, namesOf, type Figures } from "./status.ts";
 
 /** What the tally keeps between rounds, one row in D1 for each part: `state`, `load`, `history <check id>`, `rows`. */
 export type Part = {
@@ -148,7 +148,14 @@ export async function round(options: Options): Promise<void> {
     (async () => {
       if (!due("load", every.load)) return;
       try {
-        keep("load", [...(await newrelic.load(now() * 1000))]);
+        const load = await newrelic.load(now() * 1000);
+        // A machine that has sent nothing for a day, as one that is down, is gone from New Relic's answer. While a check
+        // is on it, it keeps its last figures, so its checks stay together under its name.
+        const checks = read<State>("state")?.value.checks ?? [];
+        for (const [host, last] of read<[string, Load][]>("load")?.value ?? []) {
+          if (!load.has(host) && checks.some((check) => namesOf(check).includes(host))) load.set(host, last);
+        }
+        keep("load", [...load]);
       } catch (error) {
         failed("load", error);
       }

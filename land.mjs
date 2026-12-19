@@ -34,7 +34,7 @@ const own = [
 // The icons only this site uses; the rest are land's.
 const ownIcons = ['search.svg'];
 // The pictures the layout, the logo, the link card and the QuackPlane drawing take from the site's root, and their
-// caching rules.
+// caching rules, with the security headers of every page.
 const assets = ['mascot.svg', 'mascot.png', 'mascot-min.png', '_headers'];
 
 const marked = (text) => /^(---\n)?(\/\/|\/\*) Copied from land \(/.test(text.replace(/\r\n/g, '\n'));

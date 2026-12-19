@@ -61,12 +61,15 @@ export function d1(db: D1Database): Store {
       return new Map(results.map(({ part, tried, at, value }) => [part, { tried, at, value }]));
     },
     async write({ parts, gone, answer }) {
+      // A round slow APIs hold up for over a minute ends after the one started behind it. What that one put in place is
+      // newer and stays: neither a part nor the answer goes back to states fetched before its own.
       const statements = [
         ...[...parts].map(([part, { tried, at, value }]) =>
           db
             .prepare(
               "INSERT INTO figures (part, tried, at, value) VALUES (?1, ?2, ?3, ?4) " +
-                "ON CONFLICT (part) DO UPDATE SET tried = excluded.tried, at = excluded.at, value = excluded.value",
+                "ON CONFLICT (part) DO UPDATE SET tried = excluded.tried, at = excluded.at, value = excluded.value " +
+                "WHERE excluded.tried >= figures.tried",
             )
             .bind(part, tried, at, value),
         ),
@@ -75,10 +78,11 @@ export function d1(db: D1Database): Store {
           ? [
               db
                 .prepare(
-                  "INSERT INTO answer (id, etag, body) VALUES (1, ?1, ?2) " +
+                  "INSERT INTO answer (id, etag, body) SELECT 1, ?1, ?2 " +
+                    "WHERE NOT EXISTS (SELECT 1 FROM figures WHERE part = 'state' AND tried > ?3) " +
                     "ON CONFLICT (id) DO UPDATE SET etag = excluded.etag, body = excluded.body",
                 )
-                .bind(answer.etag, answer.body),
+                .bind(answer.etag, answer.body, parts.get("state")?.tried ?? 0),
             ]
           : []),
       ];

@@ -446,6 +446,61 @@ test("keeps the last good figures when a part fails, and asks again only when it
   assert.equal(failing.filter((call) => call.includes("newrelic")).length, 2, "New Relic is asked every ten minutes");
 });
 
+test("an answer in a shape we do not know fails its part alone", async () => {
+  let broken: RegExp | null = null;
+  const { run, wait, status, lines } = tally({
+    wrap: (working) => async (input, init) => {
+      const response = await working(input, init);
+      if (!broken?.test(String(input))) return response;
+      return String(input).includes("/downtimes")
+        ? Response.json({ downtimes: [{ id: "d1", started_at: "2026-12-01T12:00:00Z" }] })
+        : Response.json({ status: "ok" });
+    },
+  });
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  const good = status();
+
+  broken = /uptime-monitors\?/;
+  await run();
+  assert.deepEqual(status(), good, "no list of checks is not a list with none in it");
+  assert.deepEqual(lines, ["state: HetrixTools /uptime-monitors: an answer with no monitors"]);
+
+  broken = /\/downtimes/;
+  wait(10 * minute);
+  await run();
+  const checks = (from: ServiceStatus) => from.machines.map((machine) => machine.checks);
+  assert.deepEqual(checks(status()), checks(good), "the last good histories stay");
+  assert.ok(status().updated.state! > good.updated.state!, "and the states go on being checked");
+  assert.match(lines[1]!, /^history of teal: HetrixTools: undefined is not a time in seconds$/);
+});
+
+test("a machine down for over a day, which New Relic no longer has, keeps its checks and its last load", async () => {
+  let silent = false;
+  const { run, wait, status } = tally({
+    wrap: (working) => async (input, init) => {
+      const response = await working(input, init);
+      if (!silent || !String(input).includes("newrelic")) return response;
+      const body = (await response.json()) as { data: { actor: { account: Record<string, { results: { facet: string | string[] }[] }> } } };
+      for (const answer of Object.values(body.data.actor.account)) {
+        answer.results = answer.results.filter((row) => ![row.facet].flat().includes("greylag"));
+      }
+      return Response.json(body);
+    },
+  });
+  for (let rounds = 0; rounds < 3; rounds++) await run();
+  const before = status().machines[1]!;
+
+  silent = true;
+  wait(day);
+  await run();
+  const [teal, greylag, ...sites] = status().machines;
+  assert.equal(greylag!.name, "greylag");
+  assert.deepEqual(greylag!.checks.map((check) => check.name), ["Wings", "SFTP"]);
+  assert.deepEqual(greylag!.load, before.load, "from when it last sent any");
+  assert.ok(teal!.load!.from > greylag!.load!.from);
+  assert.equal(sites.length, 2);
+});
+
 test("asks for status.quack.host to be built again once its machines have held, and only when they change", async () => {
   let dropped = false;
   // Cloudflare refuses the first time, as when it is down.
@@ -541,6 +596,18 @@ test("keeps its figures in D1, and the function reads the answer from there", as
   assert.equal((await db.prepare("SELECT count(*) AS n FROM figures WHERE part = 'history landing'").first("n")), 0);
   assert.equal((await db.prepare("SELECT count(*) AS n FROM answer").first("n")), 1, "one answer, put in place");
   assert.equal(((await (await ask(db)).json()) as ServiceStatus).machines.length, 3);
+
+  // A round that slow APIs held up, ending after the one started behind it.
+  const store = d1(db);
+  const state = async () => (await store.read()).get("state")!.value;
+  const ends = (tried: number, words: string) =>
+    store.write({ parts: new Map([["state", { tried, at: tried, value: words }]]), gone: [], answer: { etag: words, body: words } });
+  const later = start + day;
+  await ends(later, "newer");
+  await ends(later - minute, "older");
+  assert.deepEqual([await state(), await (await ask(db)).text()], ["newer", "newer"]);
+  await ends(later + minute, "newest");
+  assert.deepEqual([await state(), await (await ask(db)).text()], ["newest", "newest"]);
 });
 
 /** HetrixTools' status page without one check while `gone` says so, as when it is taken off in HetrixTools. */

@@ -171,7 +171,7 @@ const legend = [
     utcDayInYear,
     when,
     worst,
-    last,
+    present,
     type Chart,
   } from "./status-panel";
 
@@ -344,7 +344,7 @@ const legend = [
     const cross = figure.querySelector("[data-cross]")!;
     const values = figure.querySelectorAll("[data-value]");
     spec.series.forEach((series, position) => {
-      const value = index === null ? last(series.values) : series.values[index];
+      const value = index === null ? present(series.values) : series.values[index];
       values[position].textContent = reading(spec, value);
     });
     cross.setAttribute("visibility", index === null ? "hidden" : "visible");
@@ -353,7 +353,7 @@ const legend = [
       cross.setAttribute("x2", String(index));
     }
     figure.querySelector("[data-at]")!.textContent =
-      index === null ? "Now" : time.format(new Date(spec.from + (index + 1) * spec.step));
+      index === null ? (spec.ended ?? "Now") : time.format(new Date(spec.from + (index + 1) * spec.step));
   }
 
   function pointAtDay(event: PointerEvent) {
@@ -408,7 +408,8 @@ const legend = [
     if (maintenance.length) {
       return `${names(maintenance, all.length)} ${maintenance.length === 1 ? "is" : "are"} in maintenance.`;
     }
-    if (all.length && all.every((machine) => machine.state === "up")) {
+    if (!all.some((machine) => machine.state === "up")) return "Nothing customers rely on is checked right now.";
+    if (all.every((machine) => machine.state === "up")) {
       return status.machines.every((machine) => machine.state === "up") ? "Everything is up." : "Everything customers rely on is up.";
     }
     return "Everything that is checked is up.";
@@ -450,7 +451,8 @@ const legend = [
     const at = status.updated.state ? `Checked ${when(status.updated.state)}` : "Not checked yet";
     checked.innerHTML = failed || stale ? `${at}; for anything newer, see ${hetrix}.` : `${at}.`;
 
-    const text = sentence(status);
+    // States this old say nothing of now, so the line above the list does not go on saying that everything is up.
+    const text = stale ? "The figures stopped arriving." : sentence(status);
     if (summary && summary.textContent !== text) summary.textContent = text;
 
     const json = JSON.stringify(status);

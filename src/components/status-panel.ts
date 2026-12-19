@@ -116,7 +116,12 @@ export const worst = (values: (number | null)[]) => {
   return known.length ? Math.min(...known) : null;
 };
 
-export const last = (values: (number | null)[]) => [...values].reverse().find((value) => value !== null) ?? null;
+/**
+ * A chart's present figure: the newest there is of its last hour, as New Relic has a step some minutes late. Null when
+ * the hour has none, as when the machine is down: what it last sent is not how it is now.
+ */
+export const present = (values: (number | null)[]) =>
+  values.slice(-6).reverse().find((value) => value !== null) ?? null;
 
 /* ---------------------------------------------------------------------
  * A machine's figures, from its checks
@@ -180,6 +185,8 @@ export type Chart = {
   /** When the first step starts, and how long each is, in milliseconds. */
   from: number;
   step: number;
+  /** When its figures end, once that is over an hour ago, as while New Relic refuses the tally; null when it is now. */
+  ended: string | null;
 };
 
 function section(title: string, body: string) {
@@ -242,7 +249,7 @@ function chart(spec: Chart) {
 
   const readouts = spec.series
     .map((series) => {
-      const now = last(series.values);
+      const now = present(series.values);
       const value = `<span data-value class="text-primary">${reading(spec, now)}</span>`;
       return series.name
         ? `<span class="inline-flex items-center gap-1.5"><span class="size-2" style="background:${series.color}"></span>${series.name} ${value}</span>`
@@ -252,10 +259,10 @@ function chart(spec: Chart) {
 
   const summary = spec.series
     .map((series) => {
-      const now = last(series.values);
+      const now = present(series.values);
       const known = series.values.filter((value): value is number => value !== null);
       const peak = known.length ? Math.max(...known) : null;
-      return `${series.name ? `${series.name}: ` : ""}now ${reading(spec, now)}, highest ${reading(spec, peak)}`;
+      return `${series.name ? `${series.name}: ` : ""}${spec.ended ? "last" : "now"} ${reading(spec, now)}, highest ${reading(spec, peak)}`;
     })
     .join("; ");
 
@@ -271,7 +278,7 @@ function chart(spec: Chart) {
         <span>${spec.format(spec.top).replace(/\.0(?=\D)/, "")}</span><span>0</span>
       </div>
       <div data-plot class="relative h-16 touch-pan-y">
-        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" role="img" aria-label="${esc(`${spec.label} over the last 24 hours: ${summary}.`)}">
+        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" role="img" aria-label="${esc(`${spec.label} over ${spec.ended ? `the 24 hours to ${spec.ended}` : "the last 24 hours"}: ${summary}.`)}">
           <line x1="0" x2="${width}" y1="0" y2="0" stroke="#393939" stroke-width="1" vector-effect="non-scaling-stroke" />
           <line x1="0" x2="${width}" y1="100" y2="100" stroke="#525252" stroke-width="1" vector-effect="non-scaling-stroke" />
           ${marks}
@@ -280,7 +287,7 @@ function chart(spec: Chart) {
       </div>
       <span></span>
       <div class="mt-1 flex justify-between type-label-01 text-helper" aria-hidden="true">
-        <span>24 hours ago</span><span data-at>Now</span>
+        <span>24 hours ${spec.ended ? "before" : "ago"}</span><span data-at>${spec.ended ?? "Now"}</span>
       </div>
     </div>
   </figure>`;
@@ -289,6 +296,9 @@ function chart(spec: Chart) {
 function loadCharts(load: Load): Chart[] {
   const from = Date.parse(load.from);
   const step = load.step * 1000;
+  // The newest step is up to half an hour old as the tally fetches them.
+  const end = from + load.cpu.length * step;
+  const ended = Date.now() - end > 60 * minute ? when(new Date(end).toISOString()) : null;
   // Traffic's scale goes to 1 KiB/s at least, as QuackPlane's does, so a quiet day still has one worth reading.
   const peak = (values: (number | null)[], least: number) =>
     Math.max(least, ...values.filter((value): value is number => value !== null));
@@ -299,14 +309,15 @@ function loadCharts(load: Load): Chart[] {
     : { top: ceiling(peak(load.memory, 1)) };
   // QuackPlane's four graphs, in its order, its words and its colors; the first line of each is filled.
   return [
-    { label: "CPU", top: 100, format: percentOf, from, step, series: [{ color: "#33b1ff", filled: true, values: load.cpu }] },
-    { label: "Memory", ...memory, format: bytes, from, step, series: [{ color: "#be95ff", filled: true, values: load.memory }] },
+    { label: "CPU", top: 100, format: percentOf, from, step, ended, series: [{ color: "#33b1ff", filled: true, values: load.cpu }] },
+    { label: "Memory", ...memory, format: bytes, from, step, ended, series: [{ color: "#be95ff", filled: true, values: load.memory }] },
     {
       label: "Network",
       top: ceiling(peak([...load.received, ...load.sent], 1024)),
       format: rate,
       from,
       step,
+      ended,
       series: [
         { name: "In", color: "#f1c21b", filled: true, values: load.received },
         { name: "Out", color: "#78a9ff", filled: false, values: load.sent },
@@ -318,6 +329,7 @@ function loadCharts(load: Load): Chart[] {
       format: rate,
       from,
       step,
+      ended,
       series: [
         { name: "Read", color: "#f1c21b", filled: true, values: load.diskRead },
         { name: "Written", color: "#78a9ff", filled: false, values: load.diskWrite },
@@ -328,7 +340,7 @@ function loadCharts(load: Load): Chart[] {
 
 function loadSection(charts: Chart[]) {
   return section(
-    "Load over the last 24 hours",
+    charts[0].ended ? "Load when it was last sent" : "Load over the last 24 hours",
     `<div class="mt-4 grid gap-x-8 gap-y-6 md:grid-cols-2">${charts.map(chart).join("")}</div>`,
   );
 }
@@ -400,7 +412,7 @@ function responseSection(machine: Machine) {
     table(
       ["From", ...(several ? timed.map((check) => esc(check.name)) : ["Answers in"])],
       places.map((key) => [
-        `<span class="flex h-8 items-center gap-3 max-[22rem]:gap-2">${placeTile(key)}${place(key)}</span>`,
+        `<span class="flex h-8 items-center gap-3 max-[22rem]:gap-2">${placeTile(key)}${esc(place(key))}</span>`,
         ...timed.map((check) => `<span class="flex h-8 items-center">${average(check, key)}</span>`),
       ]),
     ),
