@@ -784,6 +784,21 @@ function login(): Scene {
   return scene;
 }
 
+/**
+ * Two-factor is on: the same door, and the goose with its key, which is not
+ * enough: a guard beside the door asks for a second thing. The guard stands
+ * clear of the lock and the key, and the door is not boarded, so it is never
+ * taken for `closed`.
+ */
+function guarded(): Scene {
+  const scene = new Scene().blocks(wall());
+  door(scene, [1.2, 4, topOf()]);
+  torch(scene, [10, 4, topOf() + 5]);
+  goose(scene, [15.9, 4.1, topOf()], { wears: "guard" });
+  goose(scene, [0.3, 11.3, topOf()], { facing: "right", holds: "key" });
+  return scene;
+}
+
 /** Not yours to open: the same door, boarded up, and a guard in front of it. */
 function closed(): Scene {
   const scene = new Scene().blocks(wall());
@@ -1060,6 +1075,7 @@ const moments = framed(
     bringer,
     restored,
     login,
+    guarded,
     email,
     closed,
     paid,
