@@ -74,7 +74,7 @@ export const crash = [
   "[02:08:01 INFO]: Starting minecraft server version 1.21.1",
   "[02:08:08 INFO]: [GeeseHomes] Loading server plugin GeeseHomes v2.4.0",
   "[02:08:08 ERROR]: Could not load 'plugins/GeeseHomes-2.4.0.jar' in folder 'plugins'",
-  "[02:08:08 ERROR]: UnsupportedClassVersionError: GeeseHomes needs Java 25; this server runs Java 21",
+  "[02:08:08 ERROR]: GeeseHomes needs Java 25; this server runs Java 21 (UnsupportedClassVersionError)",
   "[02:08:09 ERROR]: Encountered an unexpected exception",
   "[02:08:09 INFO]: Stopping server",
 ];
