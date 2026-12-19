@@ -276,8 +276,8 @@ export interface GooseOptions {
   facing?: Facing;
   /** A horned helmet, a headset with a microphone, a hard hat, a guard's crested steel cap, or a scarf. */
   wears?: "helmet" | "headset" | "hardHat" | "guard" | "scarf";
-  /** What it carries in its bill: a key, a letter, or a bill, paid or to pay. */
-  holds?: "key" | "letter" | "paid" | "unpaid";
+  /** What it carries in its bill: a key, a letter, a lantern, or a bill, paid or to pay. */
+  holds?: "key" | "letter" | "lantern" | "paid" | "unpaid";
   /** Asleep, lying with its head on the ground; or flying, wings out and neck stretched. */
   pose?: "asleep" | "flying";
 }
@@ -424,6 +424,15 @@ function drawGoose(scene: Scene, at: Vec, options: GooseOptions) {
     }
     pen.front([1.5, 11.5, 5.5], 1, 1, red.left);
   }
+  if (options.holds === "lantern") {
+    // It hangs under the bill: its foot, the flame behind glass, its cap and its ring.
+    pen
+      .box([0.8, 9.7, 3.4], [2.4, 2.4, 0.6], casing)
+      .glows(() => pen.box([1.1, 10, 4], [1.8, 1.8, 2.2], lampOn))
+      .light([2, 10.9, 5.1], lamplight, 4)
+      .box([0.8, 9.7, 6.2], [2.4, 2.4, 0.6], casing)
+      .box([1.6, 10.5, 6.8], [0.8, 0.8, 1.2], casing);
+  }
   if (options.holds === "paid" || options.holds === "unpaid") {
     // A bill in its bill: three lines of writing, and under them what became of it.
     pen
@@ -483,6 +492,23 @@ export function torch(scene: Scene, [x, y, z]: Vec, reach = 5) {
         .glows(() => scene.box([x, y, z + 3], [1, 1, 1], lampOn)),
     )
     .light([x + 0.5, y + 0.5, z + 3.5], lamplight, reach);
+}
+
+/** A campfire, alight by day and by night: two logs across two, and the fire on them. `at` is the back corner of its 4 by 4 units. */
+export function campfire(scene: Scene, [x, y, z]: Vec) {
+  const flame = { weightless: true };
+  scene
+    .box([x, y + 0.4, z], [4, 1, 1], darkWood) // logs, the far one first
+    .box([x, y + 2.6, z], [4, 1, 1], darkWood)
+    .box([x + 0.4, y, z + 1], [1, 4, 1], wood) // and two across them
+    .box([x + 2.6, y, z + 1], [1, 4, 1], wood)
+    .glows(() =>
+      scene
+        .box([x + 0.8, y + 0.8, z + 1.4], [2.4, 2.4, 1.8], kinds.lava, flame)
+        .box([x + 1.1, y + 1.1, z + 3.2], [1.8, 1.8, 1.5], gold, flame)
+        .box([x + 1.5, y + 1.5, z + 4.7], [1, 1, 1.3], lampOn, flame),
+    )
+    .light([x + 2, y + 2, z + 4], lamplight, 7);
 }
 
 /** A pickaxe standing in the ground. */
@@ -619,7 +645,7 @@ export function robot(scene: Scene, at: Vec, facing?: Facing) {
 
 /**
  * A speech bubble hanging in the air, with a tail pointing down at
- * whoever is talking. It says "..." unless told to say "!". `at` is the
+ * whoever is talking. It says "..." unless told to say "!" or "?". `at` is the
  * bubble's back lower corner, `size` its width and height, and `tail`
  * how far along the tail sits.
  */
@@ -627,7 +653,7 @@ export function bubble(
   scene: Scene,
   at: Vec,
   options: {
-    says?: "..." | "!";
+    says?: "..." | "!" | "?";
     shade?: Shade;
     size?: [width: number, height: number];
     tail?: number;
@@ -650,6 +676,11 @@ export function bubble(
     pen
       .front([middle - 0.55 * unit, 1, height / 2 - 0.3 * unit], 1.1 * unit, 1.9 * unit, ink)
       .front([middle - 0.55 * unit, 1, height / 2 - 1.7 * unit], 1.1 * unit, unit, ink);
+    return;
+  }
+  if (options.says === "?") {
+    const dot = height / 7;
+    dots(pen, [middle - 1.5 * dot, 1, height / 2 - 2.5 * dot], ["###", "..#", ".##", "...", ".#."], dot, ink);
     return;
   }
   const unit = Math.min(width / 8, height / 5);
@@ -1020,6 +1051,16 @@ export function ice(scene: Scene, [x, y, z]: Vec, [w, d, h]: Vec) {
     .patchLeft([x + 2, y + d, z + h - 2.2], 0.7, 1.4, "#ffffff", 0.8)
     .patchRight([x + w, y + d - 1.6, z + 1], 0.7, 2, "#ffffff", 0.5)
     .patchTop([x + 0.8, y + 0.8, z + h], 2, 0.7, "#ffffff", 0.7);
+}
+
+/**
+ * Fog, in flat sheets at a few heights, as Minecraft draws cloud: what stands
+ * behind them is a shape and no more. Draw that first, then the sheets, the
+ * furthest and lowest first.
+ */
+export function fog(scene: Scene, sheets: { at: Vec; size: Vec }[]) {
+  const mist: Shade = { top: "#dde1e6", left: "#c1c7cd", right: "#a2a9b0" };
+  for (const { at, size } of sheets) scene.box(at, size, mist, { opacity: 0.86 });
 }
 
 /** Gold coins in stacks, side by side: how many each stack holds. */

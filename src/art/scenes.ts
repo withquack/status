@@ -6,6 +6,7 @@
 import {
   barrier,
   bubble,
+  campfire,
   chest,
   coins,
   cone,
@@ -14,9 +15,11 @@ import {
   crane,
   desk,
   door,
+  duck,
   flag,
   floating,
   flower,
+  fog,
   glass,
   goose,
   ground,
@@ -581,6 +584,52 @@ function suspended(): Scene {
   return scene;
 }
 
+/** Ended: the pad its rack stood on is bare, its files are kept in a chest, and the goose has the key to it. */
+function ended(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  const [x, y] = rackAt;
+  scene
+    .box([x - 0.5, y - 0.5, top], [7, 6, 0.5], kinds.concrete, { outlined: true })
+    .patchTop([x, y, top + 0.5], 6, 5, "#a8a8a8"); // where it stood, and the four bolts that held it
+  for (const [dx, dy] of [[0.5, 0.5], [4.8, 0.5], [0.5, 3.8], [4.8, 3.8]]) scene.patchTop([x + dx, y + dy, top + 0.5], 0.7, 0.7, "#525252");
+  goose(scene, gooseAt, { facing: "right", holds: "key" });
+  chest(scene, [14, 15.6, top]);
+  return scene;
+}
+
+/**
+ * Out of sight: fog has come in over the rack and hides its lights, so nobody
+ * can say how it is, and the goose goes to look, with a lantern.
+ */
+function unseen(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  const [x, y] = rackAt;
+  fog(scene, [{ at: [x - 4.4, y - 1, top + 5.4], size: [4.2, 5, 1] }]);
+  rack(scene, rackAt, 3, "off");
+  fog(scene, [
+    { at: [x + 6.2, y - 1.6, top + 1], size: [5, 6.6, 1] },
+    { at: [x + 6.2, y - 0.4, top + 5.4], size: [3.4, 5.4, 1] },
+    { at: [x - 1.6, y + 5.2, top + 1], size: [13.4, 4.6, 1] },
+    { at: [x + 5, y + 9.8, top + 1], size: [5.6, 2.8, 1] },
+    { at: [x + 0.4, y + 5.2, top + 4.4], size: [9.4, 4.4, 1] },
+    { at: [x - 3.4, y + 5.2, top + 7.4], size: [4.4, 2.2, 1] },
+    { at: [x + 1, y + 5.2, top + 7.4], size: [5.6, 3.8, 1] },
+  ]);
+  goose(scene, [0.8, 12, top], { facing: "right", wears: "headset", holds: "lantern" });
+  return scene;
+}
+
+/** No room: a rack on every plot, and a goose in the air with nowhere to land. */
+function full(): Scene {
+  const scene = new Scene().blocks(lawn(["gdggd", "ggdgg", "dgggd", "ggdgg"]));
+  const top = topOf();
+  for (const y of [1, 9]) for (const x of [0.4, 7, 13.6]) rack(scene, [x, y, top], 2);
+  goose(scene, [4, 2, top + 12], { facing: "right", pose: "flying" });
+  return scene;
+}
+
 /** Archived: winter on the island, the rack kept in a block of ice, the goose in a scarf. */
 function archived(): Scene {
   const blocks = isle();
@@ -798,6 +847,19 @@ function support(): Scene {
   return scene;
 }
 
+/** Ask the flock: round a fire one goose asks, one in from another game answers, and a duck sits listening. */
+function fireside(): Scene {
+  const scene = new Scene().blocks(lawn([".gdgg", "gggdg", "dgggg", "ggdgg", "ggdgg"]));
+  const top = topOf();
+  duck(scene, [0.6, 6, top], { facing: "right" });
+  goose(scene, [15.8, 1.6, top], { wears: "helmet" });
+  bubble(scene, [14.6, 8.4, top + 16.2], { size: [6.4, 4.4], tail: 2.4 });
+  goose(scene, [2.2, 15.6, top], { facing: "right" });
+  bubble(scene, [7, 17.2, top + 13.4], { says: "?", size: [5, 5], tail: 1.8 });
+  campfire(scene, [12.6, 12.6, top]);
+  return scene;
+}
+
 /** The rock the lighthouse stands on, in the sea. */
 const rock = () =>
   ground(["wwwww", "wRRRw", "wRRRw", "wRRRw", "wwwww"], {
@@ -984,6 +1046,9 @@ const moments = framed(
     stopped,
     crashed,
     suspended,
+    ended,
+    unseen,
+    full,
     archived,
     migrate,
     shores,
@@ -999,6 +1064,7 @@ const moments = framed(
     paid,
     unpaid,
     support,
+    fireside,
     up,
     down,
     works,
