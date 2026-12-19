@@ -5,7 +5,7 @@
 #
 # In HetrixTools, a key that may only read, limited to the API calls v3 Uptime Monitors, v3 Uptime Report, v3 Downtimes
 # and v3 Status Pages. In New Relic, the user key of quack-api, a basic user in the User group: the free plan has no
-# Read only role. Both are the keys api.quack.host has in fly secrets.
+# Read only role.
 #
 # Then commit the two wrangler.toml files, now with the database's ID, and push: Cloudflare Pages builds
 # status.quack.host with the function bound to the database. So that a push to main deploys the tally too, connect this
