@@ -7,10 +7,11 @@ import "@fontsource/ibm-plex-sans/400.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "../styles/global.css";
-// The two weights used above the fold, preloaded to avoid a flash of
+// The three weights used above the fold, preloaded to avoid a flash of
 // fallback type.
 import plexLight from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-300-normal.woff2?url";
 import plexRegular from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2?url";
+import plexSemibold from "@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2?url";
 import { site } from "../data/site";
 
 /**
@@ -70,6 +71,13 @@ const socialCard = new URL("/cards/quack-host.png", Astro.site);
       as="font"
       type="font/woff2"
       href={plexRegular}
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href={plexSemibold}
       crossorigin
     />
 
