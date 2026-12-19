@@ -775,12 +775,20 @@ const wide = (out: boolean) => out && "wide";
     background: #393939;
   }
 
+  /* A box with no room for that at a unit a pixel, as beside another in a
+     window 1280 wide, has it at four fifths: on whole pixels at 125% too. */
+  @container plane (width < 640px) {
+    .stage {
+      --u: 0.8px;
+    }
+  }
+
   /* ------------------------------------------------------------------
    * A small picture: each screen's first panel, close to life size, in a
    * group 298 units wide
    * ---------------------------------------------------------------- */
 
-  @container plane (width < 640px) {
+  @container plane (width < 512px) {
     .stage .wide,
     .th,
     .count {
