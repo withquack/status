@@ -4,7 +4,7 @@ import Box from "../components/box.astro";
 import CtaLink from "../components/cta-link.astro";
 import Icon from "../components/icon.astro";
 import Lead from "../components/lead.astro";
-import PlaneGraphic from "../components/plane-graphic.astro";
+import PlaneApp from "../components/plane/plane-app.astro";
 import Section from "../components/section.astro";
 import StatusList from "../components/status-list.astro";
 import { planeFeatures, type PlaneFeature } from "../data/plane";
@@ -128,7 +128,7 @@ const cell =
     <table class="w-full border-separate border-spacing-0 text-left">
       <thead class="sr-only md:not-sr-only">
         <tr class="bg-layer-02">
-          <th scope="col" class="px-6 py-4 type-heading-01 md:w-[22%]">
+          <th scope="col" class="px-6 py-4 type-heading-01 md:w-44 lg:w-60 xl:w-80">
             Where to look
           </th>
           <th scope="col" class="px-6 py-4 type-heading-01">
@@ -165,8 +165,8 @@ const cell =
                     />
                   </summary>
                   <div class="max-w-[42.5rem] pb-2 pt-4">
-                    <PlaneGraphic
-                      kind={item.screen.kind}
+                    <PlaneApp
+                      screen={item.screen.kind}
                       tone={item.screen.tone}
                       crashed={item.screen.kind === "console"}
                     />

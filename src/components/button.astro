@@ -10,6 +10,12 @@ import Icon from "./icon.astro";
  * The label starts 16px in, the outline included, as the text of a field, a
  * row or a notice over it does, so what is stacked in a column shares one
  * edge (design.md, under Layout).
+ *
+ * Out of use, disabled or aria-disabled, as the one that sent a form is
+ * until the answer: the same shape, its label in secondary text, deaf to
+ * the pointer. The orange one goes gray; the outlined one keeps its
+ * outline, in gray, and gains no fill, so a row of buttons keeps its edges
+ * (design.md, under Behavior).
  */
 interface Props {
   href?: string;
@@ -34,9 +40,9 @@ const {
 // line under it so it stays visible against the orange fill.
 const variants = {
   primary:
-    "px-4 bg-brand text-black hover:bg-brand-hover active:bg-brand-active focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_3px_#161616]",
+    "px-4 bg-brand text-black hover:bg-brand-hover active:bg-brand-active focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_3px_#161616] disabled:bg-layer-02 aria-disabled:bg-layer-02",
   tertiary:
-    "border border-white px-[15px] text-white hover:bg-white/10 active:bg-white/20 focus-visible:-outline-offset-4",
+    "border border-white px-[15px] text-white hover:bg-white/10 active:bg-white/20 focus-visible:-outline-offset-4 disabled:border-strong aria-disabled:border-strong",
 };
 
 const Element = href ? "a" : "button";
@@ -48,7 +54,7 @@ const Element = href ? "a" : "button";
   data-button={variant}
   class:list={[
     "group inline-flex min-h-14 items-center justify-between gap-8 py-3 text-left text-base font-semibold",
-    "transition-colors duration-70 ease-productive",
+    "transition-colors duration-70 ease-productive disabled:pointer-events-none disabled:text-secondary aria-disabled:pointer-events-none aria-disabled:text-secondary",
     variants[variant],
     className,
   ]}
