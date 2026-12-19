@@ -197,8 +197,7 @@
   --text-color-link: #78a9ff; /* blue 40 */
   --text-color-link-hover: #a6c8ff; /* blue 30 */
 
-  --border-color-subtle: #393939; /* gray 80, border-subtle-00 */
-  --border-color-subtle-01: #525252; /* gray 70, on top of bg-layer */
+  --border-color-subtle: #393939; /* gray 80: every hairline, on the page and on bg-layer */
   --border-color-strong: #6f6f6f; /* gray 60 */
 }
 
@@ -210,7 +209,6 @@
   html {
     color-scheme: dark;
     background-color: var(--background-color-background);
-    scroll-behavior: smooth;
     /* Keeps anchored headings clear of the sticky header. */
     scroll-padding-top: 5rem;
     -webkit-font-smoothing: antialiased;
@@ -258,10 +256,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
-
     *,
     ::before,
     ::after {
@@ -294,7 +288,6 @@ html[data-theme="light"] main {
   --text-color-link: #0f62fe;
   --text-color-link-hover: #0043ce;
   --border-color-subtle: #e0e0e0;
-  --border-color-subtle-01: #c6c6c6;
   --border-color-strong: #8d8d8d;
   --color-focus: #0f62fe;
 
@@ -572,16 +565,17 @@ html[data-theme="light"] main {
 
 /*
  * The arrow is drawn on squares of 2px, and so are Service Status' place
- * tiles. On a display scaled to 125%, 175% or 225% that is not a whole
- * number of the screen's own pixels, so each square came out a pixel wider
- * or narrower, and differently in every place the drawing stood. On those
- * displays the drawing is brought down to the nearest size at which a
- * square is whole pixels. Its box keeps its size, so nothing around it
- * moves.
+ * tiles and the ping bars. On a display scaled to 125%, 175% or 225% that
+ * is not a whole number of the screen's own pixels, so each square came
+ * out a pixel wider or narrower, and differently in every place the
+ * drawing stood. On those displays the drawing is brought down to the
+ * nearest size at which a square is whole pixels. Its box keeps its size,
+ * so nothing around it moves.
  */
 @media (resolution: 1.25dppx) {
   .pixel-arrow > path,
-  .pixel-tile > path {
+  .pixel-tile > path,
+  .pixel-bars > path {
     transform: scale(0.8);
     transform-origin: center;
   }
@@ -589,7 +583,8 @@ html[data-theme="light"] main {
 
 @media (resolution: 1.75dppx) {
   .pixel-arrow > path,
-  .pixel-tile > path {
+  .pixel-tile > path,
+  .pixel-bars > path {
     transform: scale(calc(6 / 7));
     transform-origin: center;
   }
@@ -597,7 +592,8 @@ html[data-theme="light"] main {
 
 @media (resolution: 2.25dppx) {
   .pixel-arrow > path,
-  .pixel-tile > path {
+  .pixel-tile > path,
+  .pixel-bars > path {
     transform: scale(calc(8 / 9));
     transform-origin: center;
   }

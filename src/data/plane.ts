@@ -30,15 +30,15 @@ export const planeFeatures: PlaneFeature[] = [
   },
   {
     id: "backups",
-    title: "One-click restoration",
-    text: "Someone griefed your server. Roll it back to any earlier backup with one click.",
+    title: "Restore any backup",
+    text: "Someone griefed your server. Choose a backup from before it happened, press Restore this backup, and the server is as it was.",
     // The same tone as the backups box on the home page.
     tone: "magenta",
   },
   {
     id: "staff",
     title: "Create your own staff team",
-    text: "Give your friends and moderators access to restart the server, manage files, or monitor players – all without sharing your main login.",
+    text: "Give your friends and moderators access to restart the server, manage files, or look after players—all without sharing your main login.",
     tone: "blue",
   },
 ];

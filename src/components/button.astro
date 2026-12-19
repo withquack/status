@@ -6,6 +6,10 @@ import Icon from "./icon.astro";
  * A button: 56px tall, label on the left, arrow on the right. The label
  * is set at 16px semibold, which black on the brand orange needs to read
  * comfortably. Renders a link when given an href, otherwise a <button>.
+ *
+ * The label starts 16px in, the outline included, as the text of a field, a
+ * row or a notice over it does, so what is stacked in a column shares one
+ * edge (design.md, under Layout).
  */
 interface Props {
   href?: string;
@@ -30,9 +34,9 @@ const {
 // line under it so it stays visible against the orange fill.
 const variants = {
   primary:
-    "bg-brand text-black hover:bg-brand-hover active:bg-brand-active focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_3px_#161616]",
+    "px-4 bg-brand text-black hover:bg-brand-hover active:bg-brand-active focus-visible:-outline-offset-2 focus-visible:shadow-[inset_0_0_0_3px_#161616]",
   tertiary:
-    "border border-white text-white hover:bg-white/10 active:bg-white/20 focus-visible:-outline-offset-4",
+    "border border-white px-[15px] text-white hover:bg-white/10 active:bg-white/20 focus-visible:-outline-offset-4",
 };
 
 const Element = href ? "a" : "button";
@@ -43,7 +47,7 @@ const Element = href ? "a" : "button";
   type={href ? undefined : "button"}
   data-button={variant}
   class:list={[
-    "group inline-flex min-h-14 items-center justify-between gap-8 px-5 py-3 text-left text-base font-semibold",
+    "group inline-flex min-h-14 items-center justify-between gap-8 py-3 text-left text-base font-semibold",
     "transition-colors duration-70 ease-productive",
     variants[variant],
     className,
