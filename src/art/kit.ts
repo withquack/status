@@ -374,9 +374,9 @@ function drawGoose(scene: Scene, at: Vec, options: GooseOptions) {
 
   if (options.wears === "helmet") {
     pen
-      .box([0, 5, 10], [1, 1, 2], iron) // far horn
+      .box([0, 6, 10], [1, 1, 2], iron) // far horn
       .box([1, 6, 10], [2, 3, 1], steel) // cap
-      .box([3, 7, 10], [1, 1, 2], iron); // near horn
+      .box([3, 6, 10], [1, 1, 2], iron); // near horn, behind the eye
   }
 
   if (options.wears === "headset") {
@@ -494,14 +494,13 @@ export function torch(scene: Scene, [x, y, z]: Vec, reach = 5) {
     .light([x + 0.5, y + 0.5, z + 3.5], lamplight, reach);
 }
 
-/** A campfire, alight by day and by night: two logs across two, and the fire on them. `at` is the back corner of its 4 by 4 units. */
+/** A campfire, alight by day and by night: two logs crossed, and the fire on them. `at` is the back corner of its 4 by 4 units. */
 export function campfire(scene: Scene, [x, y, z]: Vec) {
   const flame = { weightless: true };
   scene
-    .box([x, y + 0.4, z], [4, 1, 1], darkWood) // logs, the far one first
-    .box([x, y + 2.6, z], [4, 1, 1], darkWood)
-    .box([x + 0.4, y, z + 1], [1, 4, 1], wood) // and two across them
-    .box([x + 2.6, y, z + 1], [1, 4, 1], wood)
+    .box([x + 1.3, y - 0.6, z], [1.4, 1.9, 1.4], wood) // one log, behind the other
+    .box([x - 0.6, y + 1.3, z], [5.2, 1.4, 1.4], wood)
+    .box([x + 1.3, y + 2.7, z], [1.4, 1.9, 1.4], wood) // and in front of it
     .glows(() =>
       scene
         .box([x + 0.8, y + 0.8, z + 1.4], [2.4, 2.4, 1.8], kinds.lava, flame)
@@ -1060,7 +1059,10 @@ export function ice(scene: Scene, [x, y, z]: Vec, [w, d, h]: Vec) {
  */
 export function fog(scene: Scene, sheets: { at: Vec; size: Vec }[]) {
   const mist: Shade = { top: "#dde1e6", left: "#c1c7cd", right: "#a2a9b0" };
-  for (const { at, size } of sheets) scene.box(at, size, mist, { opacity: 0.86 });
+  for (const { at: [x, y, z], size: [w, d, h] } of sheets)
+    scene
+      .box([x - 1, y - 1, z + h / 4], [w + 2, d + 2, h / 2], mist, { opacity: 0.35 }) // thinner round its edge
+      .box([x, y, z], [w, d, h], mist, { opacity: 0.8 });
 }
 
 /** Gold coins in stacks, side by side: how many each stack holds. */

@@ -594,13 +594,14 @@ function ended(): Scene {
     .patchTop([x, y, top + 0.5], 6, 5, "#a8a8a8"); // where it stood, and the four bolts that held it
   for (const [dx, dy] of [[0.5, 0.5], [4.8, 0.5], [0.5, 3.8], [4.8, 3.8]]) scene.patchTop([x + dx, y + dy, top + 0.5], 0.7, 0.7, "#525252");
   goose(scene, gooseAt, { facing: "right", holds: "key" });
-  chest(scene, [14, 15.6, top]);
+  chest(scene, [13.2, 14.8, top]);
   return scene;
 }
 
 /**
  * Out of sight: fog has come in over the rack and hides its lights, so nobody
- * can say how it is, and the goose goes to look, with a lantern.
+ * can say how it is, and the goose goes to look, with a lantern. No fog
+ * reaches past the island's own sides, or the ground would move as it came in.
  */
 function unseen(): Scene {
   const scene = new Scene().blocks(isle());
@@ -609,8 +610,8 @@ function unseen(): Scene {
   fog(scene, [{ at: [x - 4.4, y - 1, top + 5.4], size: [4.2, 5, 1] }]);
   rack(scene, rackAt, 3, "off");
   fog(scene, [
-    { at: [x + 6.2, y - 1.6, top + 1], size: [5, 6.6, 1] },
-    { at: [x + 6.2, y - 0.4, top + 5.4], size: [3.4, 5.4, 1] },
+    { at: [x + 6.2, y - 0.5, top + 1], size: [3.8, 5.5, 1] },
+    { at: [x + 6.2, y - 0.4, top + 5.4], size: [2.8, 5.4, 1] },
     { at: [x - 1.6, y + 5.2, top + 1], size: [13.4, 4.6, 1] },
     { at: [x + 5, y + 9.8, top + 1], size: [5.6, 2.8, 1] },
     { at: [x + 0.4, y + 5.2, top + 4.4], size: [9.4, 4.4, 1] },
