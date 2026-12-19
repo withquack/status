@@ -40,6 +40,7 @@ const grounds = {
   purple: "#491d8b",
   blue: "#002d9c",
   cyan: "#003a6d",
+  teal: "#004144",
   green: "#044317",
   magenta: "#740937",
 } as const;
@@ -60,7 +61,7 @@ export const cards = {
     for: "quack.host/hardware",
   },
   vault: {
-    pictures: ["java", "bedrock", "hytale", "valheim", "plane"],
+    pictures: ["java", "bedrock", "terraria", "hytale", "valheim", "plane"],
     ground: grounds.page,
     for: "QuackVault's home page",
   },
@@ -73,6 +74,11 @@ export const cards = {
     pictures: ["bedrock"],
     ground: grounds.blue,
     for: "QuackVault's Minecraft: Bedrock Edition guides",
+  },
+  terraria: {
+    pictures: ["terraria"],
+    ground: grounds.teal,
+    for: "QuackVault's Terraria guides",
   },
   hytale: {
     pictures: ["hytale"],
