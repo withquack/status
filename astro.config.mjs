@@ -20,6 +20,11 @@ export default defineConfig({
   integrations: [alpinejs()],
   vite: {
     plugins: [tailwindcss(), fontsHoldStill],
+    build: {
+      // Tailwind's own list, but for Safari, which it takes from 16.4: an iPad on iPadOS 15 skips a rule for a screen's width as
+      // newer ones are written, so it got a phone's page, stretched.
+      cssTarget: ["chrome111", "firefox128", "safari15.4", "ios15.4"],
+    },
     server: {
       // Each repository's dev server has its own port (design.md, under
       // Repositories): this one's is 4324, set in package.json. When it is

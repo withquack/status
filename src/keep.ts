@@ -18,25 +18,34 @@ const unit =
 const month =
   'January|February|March|April|May|June|July|August|September|October|November|December';
 
+/**
+ * What comes before such a space, and the space. Never by looking back for it (?<=): Service Status runs this in the
+ * browser, and Safari before 16.4, an iPad on iPadOS 15, runs nothing of a script that does.
+ */
 const pairs = new RegExp(
   [
-    `(?<=\\d) (?=(?:${unit})\\b)`, // 4 GiB, 72 hours
-    `(?<=\\b(?:${month})) (?=\\d{1,2}\\b)`, // December 12
-    `(?<=\\b\\d{2}:\\d{2}) (?=UTC\\b)`, // 03:12 UTC
-    `(?<=\\b(?:NOK|USD|EUR)) (?=\\d)`, // NOK 50,000
-    `(?<=§) (?=\\d)`, // § 3-4
+    `\\d (?=(?:${unit})\\b)`, // 4 GiB, 72 hours
+    `\\b(?:${month}) (?=\\d{1,2}\\b)`, // December 12
+    `\\b\\d{2}:\\d{2} (?=UTC\\b)`, // 03:12 UTC
+    `\\b(?:NOK|USD|EUR) (?=\\d)`, // NOK 50,000
+    `§ (?=\\d)`, // § 3-4
   ].join('|'),
   'g',
 );
-/** The hyphen in a law's section, § 3-4 or the second of §§ 2-2 and 2-5: a word joiner after it, which nobody sees. */
-const sections = /(?<=§[^.;()]*\d-)(?=\d)/g;
+/** A law's section, § 3-4 or §§ 2-2 and 2-5, to where it ends: after each hyphen in it goes a word joiner, which nobody sees. */
+const sections = /§[^.;()]*/g;
+
+const together = (words: string) =>
+  words
+    .replace(pairs, (pair) => `${pair.slice(0, -1)}\u00a0`)
+    .replace(sections, (law) => law.replace(/\d-(?=\d)/g, '$&\u2060'));
 
 /** What is left alone, whole, or a single tag; then the words between two tags. */
 const parts =
   /<(head|script|style|pre|code|textarea|svg)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->|<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+/gi;
 
 export const kept = (html: string) =>
-  html.replace(parts, (part) => (part[0] === '<' ? part : part.replace(pairs, '\u00a0').replace(sections, '\u2060')));
+  html.replace(parts, (part) => (part[0] === '<' ? part : together(part)));
 
 /** A page, its numbers kept; anything that is not a page, as it came. */
 export const keep = async (response: Response) =>
