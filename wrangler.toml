@@ -1,8 +1,8 @@
-# status.quack.host on Cloudflare Pages: the site Astro builds into dist, and the function in functions/ that hands
+# status.quack.host on Cloudflare Pages: the site Astro builds into dist, and the functions in functions/ that give
 # the page its figures from D1, where the tally (tally/wrangler.toml) puts them.
 #
-# This file is the Pages project's settings for the function, in place of the dashboard's: its D1 binding and its
-# compatibility date. The build command, the branch and the deploy hook stay in the dashboard.
+# This file is the Pages project's settings for the functions, in place of the dashboard's: their D1 binding and
+# compatibility date. The build command and the branch stay in the dashboard.
 #
 # Its name is the Pages project's. The tally's git builds (status-tally > Settings > Build) offer to rename it to
 # status-tally: leave it, as the tally's own settings are in tally/wrangler.toml.

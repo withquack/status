@@ -1,7 +1,7 @@
 /**
  * The ducks' tally: the figures behind Service Status, fetched every minute from HetrixTools and New Relic and kept in
- * D1, where status.quack.host's function reads them (functions/api/service-status.ts). A Cloudflare Worker with no
- * address of its own, run by its Cron Trigger (wrangler.toml); see round.ts for what each round does.
+ * D1, where status.quack.host's functions read them (functions/). A Cloudflare Worker with no address of its own, run
+ * by its Cron Trigger (wrangler.toml); see round.ts for what each round does.
  *
  * Its keys are Worker secrets, set with setup.sh, and its settings are in wrangler.toml. On your own computer they come
  * from a .dev.vars file beside wrangler.toml (see `npm run tally`).
@@ -11,7 +11,7 @@ import { newrelic } from "./newrelic.ts";
 import { round, type Part, type Store } from "./round.ts";
 
 export type Env = {
-  /** The tally's figures and the answer, shared with status.quack.host's function. */
+  /** The tally's figures and the answer, shared with status.quack.host's functions. */
   TALLY: D1Database;
   HETRIXTOOLS_API_KEY?: string;
   /** Needed only if HetrixTools ever has more than one status page of checks; the log then lists them. */
@@ -19,8 +19,6 @@ export type Env = {
   NEW_RELIC_API_KEY?: string;
   NEW_RELIC_ACCOUNT_ID?: string;
   NEW_RELIC_REGION?: string;
-  /** status.quack.host's deploy hook in Cloudflare Pages (status > Settings > Builds > Deploy hooks). */
-  STATUS_DEPLOY_HOOK?: string;
 };
 
 export default {
@@ -36,22 +34,14 @@ export default {
       throw new Error("NEW_RELIC_ACCOUNT_ID is not an account ID; it is in wrangler.toml");
     }
 
-    const hook = env.STATUS_DEPLOY_HOOK?.trim();
     await round({
       hetrixtools: hetrixtools(env.HETRIXTOOLS_API_KEY!.trim()),
       statusPage: env.HETRIXTOOLS_STATUS_PAGE?.trim() || undefined,
       newrelic: newrelic(env.NEW_RELIC_API_KEY!.trim(), region, account),
       store: d1(env.TALLY),
-      rebuild: hook ? () => deploy(hook) : undefined,
     });
   },
 } satisfies ExportedHandler<Env>;
-
-/** Starts a build of status.quack.host's main branch. */
-async function deploy(url: string) {
-  const response = await fetch(url, { method: "POST", signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) throw new Error(`Cloudflare Pages: ${response.status}`);
-}
 
 /** The tally's memory in D1: its tables are in migrations/. */
 export function d1(db: D1Database): Store {

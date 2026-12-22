@@ -216,7 +216,6 @@ function tally(options: { wrap?: (fetch: typeof globalThis.fetch) => typeof glob
         store: options.store ?? store,
         now: () => clock,
         log: (line) => lines.push(line),
-        rebuild: options.rebuild,
       });
       clock += minute;
     },
@@ -401,14 +400,17 @@ test("asks HetrixTools for two checks’ histories a round, each every ten minut
   for (const round of rounds) assert.ok(round.filter((call) => call.includes("hetrixtools")).length <= 7, String(round));
 });
 
-test("forgets the history of a check taken off the status page", async () => {
+test("forgets the history of a check taken off the status page, and any part no round keeps", async () => {
   let dropped = false;
   const { run, parts, status } = tally({ wrap: (fetch) => without("landing", () => dropped, fetch) });
+  parts.set("rows", { tried: start, at: start, value: "{}" });
   for (let rounds = 0; rounds < 3; rounds++) await run();
   assert.ok(parts.has("history landing"));
+  assert.ok(!parts.has("rows"));
   dropped = true;
   await run();
   assert.ok(!parts.has("history landing"));
+  assert.ok(parts.has("history teal") && parts.has("state") && parts.has("load"));
   assert.deepEqual(
     status().machines.map((machine) => machine.name),
     ["teal", "greylag", "vault.quack.host"],
@@ -499,43 +501,6 @@ test("a machine down for over a day, which New Relic no longer has, keeps its ch
   assert.deepEqual(greylag!.load, before.load, "from when it last sent any");
   assert.ok(teal!.load!.from > greylag!.load!.from);
   assert.equal(sites.length, 2);
-});
-
-test("asks for status.quack.host to be built again once its machines have held, and only when they change", async () => {
-  let dropped = false;
-  // Cloudflare refuses the first time, as when it is down.
-  let refusals = 1;
-  const { run, lines } = tally({
-    wrap: (fetch) => without("landing", () => dropped, fetch),
-    rebuild: async () => {
-      if (refusals-- > 0) throw new Error("Cloudflare Pages: 500");
-    },
-  });
-  const builds = () => lines.filter((line) => line.startsWith("asked for status.quack.host"));
-
-  await run();
-  await run();
-  assert.equal(builds().length, 0, "a minute is not long enough");
-  await run();
-  assert.deepEqual(lines, ["rebuild: Cloudflare Pages: 500"]);
-  await run();
-  assert.deepEqual(builds(), [
-    "asked for status.quack.host to be built again, with teal, greylag, vault.quack.host, quack.host",
-  ]);
-
-  for (let rounds = 0; rounds < 5; rounds++) await run();
-  assert.equal(builds().length, 1, "the same machines build nothing");
-
-  dropped = true;
-  for (let rounds = 0; rounds < 3; rounds++) await run();
-  assert.equal(builds()[1], "asked for status.quack.host to be built again, with teal, greylag, vault.quack.host");
-
-  // Back for a round, then gone again: shorter than two minutes, so nothing is built.
-  dropped = false;
-  await run();
-  dropped = true;
-  for (let rounds = 0; rounds < 5; rounds++) await run();
-  assert.equal(builds().length, 2, lines.join("\n"));
 });
 
 test("speaks HTTP as a browser on status.quack.host needs", async () => {

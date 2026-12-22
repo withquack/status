@@ -1,7 +1,7 @@
 /**
  * One round of the tally, run every minute by the Cron Trigger in wrangler.toml: it fetches what is due, keeps it in
- * D1, and puts in place the answer status.quack.host/api/service-status hands the page (functions/api/service-status.ts).
- * Never per visitor: an outage is when most people look, and the two APIs would refuse us just then.
+ * D1, and puts in place the answer that status.quack.host writes into its page (functions/index.ts) and hands out at
+ * /api/service-status. Never per visitor: an outage is when most people look, and the two APIs would refuse us just then.
  *
  * - Each check's state, and the status page's notice, every round.
  * - Each check's report and outages every ten minutes, at most two checks a round, the one waiting longest first.
@@ -10,16 +10,12 @@
  *
  * A part that fails keeps its last good figures and is tried again when it is next due, so a failed fetch loses
  * nothing and an API that refuses us is not asked again every minute.
- *
- * status.quack.host draws a row for each machine when it is built, so the page holds still when the figures arrive.
- * When the machines' names change, and the new ones have held for two minutes, the tally asks Cloudflare Pages to
- * build it again.
  */
 import { HetrixToolsError, type Check, type HetrixTools, type Notice, type Outage, type Report } from "./hetrixtools.ts";
 import type { Load, NewRelic } from "./newrelic.ts";
 import { build, namesOf, type Figures } from "./status.ts";
 
-/** What the tally keeps between rounds, one row in D1 for each part: `state`, `load`, `history <check id>`, `rows`. */
+/** What the tally keeps between rounds, one row in D1 for each part: `state`, `load`, `history <check id>`. */
 export type Part = {
   /** When it was last fetched, in seconds, whether or not that worked. */
   tried: number;
@@ -44,12 +40,6 @@ export type Options = {
   statusPage?: string;
   newrelic: NewRelic;
   store: Store;
-  /**
-   * Asks for status.quack.host to be built again, so its rows are the machines the figures fill. Called once the
-   * first figures are in, and again whenever the machines' names change, each time once the names have held for two
-   * minutes. Without it, the page is built only when its repository changes.
-   */
-  rebuild?: () => Promise<void>;
   /** The time, in seconds. */
   now?: () => number;
   log?: (line: string) => void;
@@ -60,9 +50,6 @@ const minute = 60;
 /** How long each part keeps before it is fetched again, in seconds. The states are fetched every round. */
 const every = { history: 10 * minute, load: 10 * minute };
 
-/** How long the machines' names must hold before status.quack.host is built again: two rounds of states. */
-const settle = 2 * minute;
-
 /** Rounds start on the minute but not to the second, so a part due a moment after a round waits for none. */
 const slack = 30;
 
@@ -71,8 +58,6 @@ const perRound = 2;
 
 type State = { checks: Check[]; notice: Notice | null };
 type History = { report: Report; outages: Outage[] };
-/** The machines status.quack.host was last built with, by name in order, and the ones waiting to be, if any. */
-type Rows = { built: string | null; waiting: { rows: string; since: number } | null };
 
 export async function round(options: Options): Promise<void> {
   const { hetrixtools, newrelic, store } = options;
@@ -120,9 +105,11 @@ export async function round(options: Options): Promise<void> {
         limited = error instanceof HetrixToolsError && error.status === 429;
       }
 
+      // A check taken off the status page takes its history with it.
       const shown = read<State>("state")?.value.checks ?? [];
+      const kept = new Set(["state", "load", ...shown.map((check) => `history ${check.id}`)]);
       for (const name of parts.keys()) {
-        if (name.startsWith("history ") && !shown.some((check) => `history ${check.id}` === name)) {
+        if (!kept.has(name)) {
           parts.delete(name);
           changed.delete(name);
           gone.push(name);
@@ -180,34 +167,8 @@ export async function round(options: Options): Promise<void> {
     ),
     load: load && { at: load.at, machines: new Map(load.value) },
   };
-  const status = build(figures);
-  const body = JSON.stringify(status);
-  const answer = { body, etag: `W/"${await digest(body)}"` };
-
-  // A list that changes again before it has held for `settle` waits again, so a moment's difference builds nothing.
-  if (options.rebuild) {
-    const names = status.machines.map((machine) => machine.name);
-    const rows = JSON.stringify(names);
-    const was = read<Rows>("rows")?.value ?? { built: null, waiting: null };
-    let next: Rows = was;
-    if (rows === was.built) {
-      next = { built: was.built, waiting: null };
-    } else if (rows !== was.waiting?.rows) {
-      next = { built: was.built, waiting: { rows, since: now() } };
-    } else if (now() - was.waiting.since >= settle - slack) {
-      try {
-        await options.rebuild();
-        next = { built: rows, waiting: null };
-        log(`asked for status.quack.host to be built again, with ${names.join(", ")}`);
-      } catch (error) {
-        // Asked again next round.
-        log(`rebuild: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-    if (JSON.stringify(next) !== JSON.stringify(was)) keep("rows", next);
-  }
-
-  await store.write({ parts: changed, gone, answer });
+  const body = JSON.stringify(build(figures));
+  await store.write({ parts: changed, gone, answer: { body, etag: `W/"${await digest(body)}"` } });
 }
 
 /** The first 16 bytes of the answer's SHA-256, in hex: its ETag, so an unchanged answer is not sent again. */

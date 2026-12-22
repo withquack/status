@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of the tally and of the D1 database it shares with status.quack.host's function. Run from the
+# One-time setup of the tally and of the D1 database it shares with status.quack.host's functions. Run from the
 # repository's root, once wrangler may act for the QuackHost account: `npx wrangler login --browser=false` prints the
 # address to open, rather than starting a browser.
 #
@@ -8,7 +8,7 @@
 # Read only role.
 #
 # Then commit the two wrangler.toml files, now with the database's ID, and push: Cloudflare Pages builds
-# status.quack.host with the function bound to the database. So that a push to main deploys the tally too, connect this
+# status.quack.host with its functions bound to the database. So that a push to main deploys the tally too, connect this
 # repository in the dashboard (Workers & Pages > status-tally > Settings > Builds): branch main, deploy command
 # `npx wrangler deploy -c tally/wrangler.toml`, no build command, the repository's root as its path, build watch path
 # `tally/*`, and no builds for other branches. The dashboard then offers to rename the wrangler.toml beside
@@ -27,9 +27,8 @@ npx wrangler d1 migrations apply status-tally --remote -c tally/wrangler.toml
 npx wrangler deploy -c tally/wrangler.toml
 read -rsp 'HetrixTools API key: ' hetrixtools && echo
 read -rsp 'New Relic user key (NRAK-...): ' newrelic && echo
-read -rsp 'Deploy hook for status.quack.host (Cloudflare Pages: status > Settings > Builds > Deploy hooks): ' hook && echo
 # Through stdin, so no key is on a command line.
-HETRIXTOOLS_API_KEY=$hetrixtools NEW_RELIC_API_KEY=$newrelic STATUS_DEPLOY_HOOK=$hook node -e '
-  const { HETRIXTOOLS_API_KEY, NEW_RELIC_API_KEY, STATUS_DEPLOY_HOOK } = process.env;
-  process.stdout.write(JSON.stringify({ HETRIXTOOLS_API_KEY, NEW_RELIC_API_KEY, STATUS_DEPLOY_HOOK }));
+HETRIXTOOLS_API_KEY=$hetrixtools NEW_RELIC_API_KEY=$newrelic node -e '
+  const { HETRIXTOOLS_API_KEY, NEW_RELIC_API_KEY } = process.env;
+  process.stdout.write(JSON.stringify({ HETRIXTOOLS_API_KEY, NEW_RELIC_API_KEY }));
 ' | npx wrangler secret bulk -c tally/wrangler.toml
