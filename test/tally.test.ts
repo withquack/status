@@ -124,12 +124,12 @@ function upstream(now: () => number) {
       assert.equal(new Headers(init?.headers).get("api-key"), "relic-key");
       const { variables } = JSON.parse(String(init?.body));
       assert.equal(variables.account, 1234567);
-      // The last hour, step by step, and the day of each interface as one.
-      const [hour, until] = /SINCE (\d+) UNTIL (\d+) TIMESERIES 10 minutes LIMIT 100$/.exec(variables.system)!.slice(1).map(Number) as [number, number];
-      assert.equal(until - hour, 3_600_000);
+      // The last hours, step by step, and the day of each interface as one.
+      const [since, until] = /SINCE (\d+) UNTIL (\d+) TIMESERIES 10 minutes LIMIT 100$/.exec(variables.system)!.slice(1).map(Number) as [number, number];
+      assert.ok(since <= until - 3_600_000);
       for (const name of ["network", "storage"]) assert.ok(variables[name].endsWith(variables.system.slice(variables.system.indexOf("SINCE"))), variables[name]);
       assert.ok(variables.interfaces.endsWith(`FACET hostname, interfaceName SINCE ${until - day * 1000} UNTIL ${until} LIMIT 100`), variables.interfaces);
-      const [first, newest] = [hour / 1000, until / 1000 - step];
+      const [first, newest] = [until / 1000 - 3600, until / 1000 - step];
       // prettier-ignore
       return json({
         data: {
@@ -223,6 +223,18 @@ function tally(options: { wrap?: (fetch: typeof globalThis.fetch) => typeof glob
   };
 }
 
+/**
+ * The rounds until everything is in the answer: the load and five checks' reports, one a round, and each in the answer
+ * of the round after.
+ */
+const all = 7;
+
+/** What each round asks for beyond the states: `load`, or a check whose report it is. */
+const extras = (calls: string[]) => [
+  ...calls.flatMap((call) => /\/uptime-monitors\/(\w+)\/report/.exec(call)?.[1] ?? []),
+  ...calls.filter((call) => call.includes("newrelic")).map(() => "load"),
+];
+
 /** The function as Cloudflare Pages calls it. */
 function ask(TALLY: D1Database, init?: RequestInit) {
   const request = new Request("https://status.quack.host/api/service-status", init);
@@ -294,10 +306,33 @@ test("the last hour goes at the end of the day known before", () => {
   assert.equal(loads(nothing, from + 144 * step, known).size, 0);
 });
 
+test("asks New Relic for the last hour, and for what it missed while out of reach, up to six", async () => {
+  const until = from + 144 * step;
+  /** The minutes asked for, step by step and as one, when the day known ended so many minutes ago. */
+  const asked = async (ago?: number) => {
+    let minutes: string[] = [];
+    const teal = loads({ ...nothing, system: [at(143, "teal", { cpu: 1 })] }, from).get("teal")!;
+    const { load } = newrelic("relic-key", "us", 1, async (_input, init) => {
+      const { system, interfaces } = JSON.parse(String(init!.body)).variables;
+      minutes = [system, interfaces].map((query) => {
+        const [since, end] = /SINCE (\d+) UNTIL (\d+)/.exec(query)!.slice(1).map((time) => (until - Number(time) / 1000) / minute);
+        return `${since} to ${end} ago`;
+      });
+      return Response.json({ data: { actor: { account: Object.fromEntries(Object.keys(nothing).map((name) => [name, { results: [] }])) } } });
+    });
+    await load(new Map(ago === undefined ? [] : [["teal", { ...teal, from: from - ago * minute }]]), (until + 90) * 1000);
+    return minutes;
+  };
+  assert.deepEqual(await asked(10), ["60 to 0 ago", "1440 to 0 ago"], "a round after the last");
+  assert.deepEqual(await asked(0), ["60 to 0 ago", "1440 to 0 ago"], "again in the same ten minutes");
+  assert.deepEqual(await asked(60), ["110 to 0 ago", "1440 to 0 ago"], "out of reach for an hour: that hour, and what is always asked for again before it");
+  assert.deepEqual(await asked(2 * 24 * 60), ["360 to 0 ago", "1440 to 0 ago"], "for two days");
+  assert.deepEqual(await asked(), ["360 to 0 ago", "1440 to 0 ago"], "never yet");
+});
+
 test("answers with every check on the status page, grouped by machine, with each machine’s load", async () => {
   const { run, status, calls, lines } = tally();
-  // Five checks, two a round, and what a round fetches is in the next one's answer.
-  for (let rounds = 0; rounds < 4; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
   const answer = status();
 
   assert.deepEqual(lines, []);
@@ -347,14 +382,14 @@ test("answers with every check on the status page, grouped by machine, with each
   assert.equal(vault!.load, null, "vault.quack.host is a site, and New Relic has no machine called vault");
   assert.equal(landing!.load, null);
 
-  // Both pages of checks were read, and New Relic was asked once in the four rounds.
+  // Both pages of checks were read, and New Relic was asked once.
   assert.ok(calls.some((call) => call.includes("/uptime-monitors?per_page=200&page=2")));
   assert.equal(calls.filter((call) => call.startsWith("POST api.newrelic.com")).length, 1);
 });
 
 test("never hands on an address, a target, a city or a check not on the status page", async () => {
   const { run, answer } = tally();
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
   const body = answer()!.body;
   for (const secret of [
     "203.0.113.7",
@@ -372,7 +407,7 @@ test("never hands on an address, a target, a city or a check not on the status p
   }
 });
 
-test("asks HetrixTools for two checks’ histories a round, each every ten minutes, and New Relic every ten", async () => {
+test("asks for one thing a round beyond the states, each every ten minutes", async () => {
   const { run, calls } = tally();
   const rounds: string[][] = [];
   for (let count = 0; count < 13; count++) {
@@ -380,30 +415,44 @@ test("asks HetrixTools for two checks’ histories a round, each every ten minut
     await run();
     rounds.push(calls.slice(before));
   }
-  const reports = rounds.map((round) =>
-    round.flatMap((call) => /\/uptime-monitors\/(\w+)\/report/.exec(call)?.[1] ?? []),
-  );
-  assert.deepEqual(reports, [
-    ["teal", "wings"],
-    ["sftp", "vault"],
-    ["landing"],
-    [],
-    [],
-    [],
-    [],
-    [],
-    [],
-    [],
-    ["teal", "wings"],
-    ["sftp", "vault"],
-    ["landing"],
-  ]);
   assert.deepEqual(
-    rounds.map((round) => round.filter((call) => call.includes("newrelic")).length),
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+    rounds.map(extras),
+    [["load"], ["teal"], ["wings"], ["sftp"], ["vault"], ["landing"], [], [], [], [], ["load"], ["teal"], ["wings"]],
   );
-  // HetrixTools allows 20 calls a minute.
-  for (const round of rounds) assert.ok(round.filter((call) => call.includes("hetrixtools")).length <= 7, String(round));
+  // The states take 3 here, as the checks are on two pages.
+  for (const round of rounds) assert.ok(round.length <= 5, String(round));
+});
+
+test("a check that has gone up or down is asked about first, and once more", async () => {
+  /** When vault last went up or down, by the clock of the round. */
+  let turned: ((now: number) => number) | null = null;
+  let now = start;
+  const { run, calls } = tally({
+    wrap: (working) => async (input, init) => {
+      const response = await working(input, init);
+      if (!turned || !String(input).includes("/uptime-monitors?")) return response;
+      const body = (await response.json()) as { monitors: { id: string; last_status_change: number }[] };
+      for (const monitor of body.monitors) if (monitor.id === "vault") monitor.last_status_change = turned(now);
+      return Response.json(body);
+    },
+  });
+  const next = async (rounds: number) => {
+    const asked: string[] = [];
+    for (let count = 0; count < rounds; count++) {
+      const before = calls.length;
+      await run();
+      now += minute;
+      asked.push(extras(calls.slice(before)).join() || "nothing");
+    }
+    return asked.join(", ");
+  };
+  await next(all);
+  const at = now - 20;
+  turned = () => at;
+  assert.equal(await next(5), "vault, nothing, vault, load, teal", "the second time HetrixTools has had a minute to end the outage");
+  // One that comes and goes every minute leaves the rest every other round.
+  turned = (now) => now - 20;
+  assert.equal(await next(6), "vault, wings, vault, sftp, vault, landing");
 });
 
 test("the states are in place before anything else is asked for", async () => {
@@ -426,20 +475,19 @@ test("the states are in place before anything else is asked for", async () => {
   const written = events.indexOf("writes state and the answer");
   assert.ok(written > 0, events.join("\n"));
   assert.ok(events.slice(0, written).every((event) => /^asks \S*\/(status-pages|uptime-monitors)$/.test(event)), events.join("\n"));
-  assert.equal(events.at(-1), "writes load, report teal, report wings");
-  // Nothing is due a minute later but the reports still waiting.
+  assert.equal(events.at(-1), "writes load");
+  // Then the reports, one a round, until none is due.
   events.length = 0;
-  await run();
-  await run();
-  await run();
-  assert.equal(events.filter((event) => event.startsWith("writes")).join("; "), "writes state and the answer; writes report sftp, report vault; writes state and the answer; writes report landing; writes state and the answer");
+  for (let rounds = 1; rounds < all; rounds++) await run();
+  const reports = ["teal", "wings", "sftp", "vault", "landing"].map((id) => `writes state and the answer; writes report ${id}`);
+  assert.equal(events.filter((event) => event.startsWith("writes")).join("; "), [...reports, "writes state and the answer"].join("; "));
 });
 
 test("forgets the report of a check taken off the status page, and any part no round keeps", async () => {
   let dropped = false;
   const { run, parts, status } = tally({ wrap: (fetch) => without("landing", () => dropped, fetch) });
   parts.set("rows", { tried: start, at: start, value: "{}" });
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
   assert.ok(parts.has("report landing"));
   assert.ok(!parts.has("rows"));
   dropped = true;
@@ -466,7 +514,7 @@ test("keeps the last good figures when a part fails, and asks again only when it
       });
     },
   });
-  for (let rounds = 0; rounds < 4; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
   const good = status();
 
   broken = true;
@@ -494,7 +542,7 @@ test("an answer in a shape we do not know fails its part alone", async () => {
         : Response.json({ status: "ok" });
     },
   });
-  for (let rounds = 0; rounds < 4; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
   const good = status();
 
   broken = /uptime-monitors\?/;
@@ -502,10 +550,10 @@ test("an answer in a shape we do not know fails its part alone", async () => {
   assert.deepEqual(status(), good, "no list of checks is not a list with none in it");
   assert.deepEqual(lines, ["state: HetrixTools /uptime-monitors: an answer with no monitors"]);
 
+  // The load is due first, then teal's report.
   broken = /\/downtimes/;
   wait(10 * minute);
-  await run();
-  await run();
+  for (let rounds = 0; rounds < 3; rounds++) await run();
   const checks = (from: ServiceStatus) => from.machines.map((machine) => machine.checks);
   assert.deepEqual(checks(status()), checks(good), "the last good histories stay");
   assert.ok(status().updated.state! > good.updated.state!, "and the states go on being checked");
@@ -525,7 +573,7 @@ test("a machine down for over a day, which New Relic no longer has, keeps its ch
       return Response.json(body);
     },
   });
-  for (let rounds = 0; rounds < 4; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
   const before = status().machines[1]!;
 
   silent = true;
@@ -580,7 +628,7 @@ test("keeps its figures in D1, and the function reads the answer from there", as
 
   let dropped = false;
   const { run } = tally({ store: d1(db), wrap: (fetch) => without("landing", () => dropped, fetch) });
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  for (let rounds = 0; rounds < all; rounds++) await run();
 
   const response = await ask(db);
   assert.equal(response.status, 200);

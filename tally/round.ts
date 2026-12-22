@@ -5,9 +5,11 @@
  *
  * - Each check's state, and the status page's notice, every round, and in place before anything else is asked for: a
  *   slow answer about the rest, or a round Cloudflare ends midway, never holds back that a machine is down.
- * - Then what is due of the rest, for the next round's answer: each check's report and outages every ten minutes, at
- *   most two checks a round, the one waiting longest first, and each machine's load every ten minutes. HetrixTools
- *   allows our account 20 calls a minute: the states take 2 of them, and two checks 4 more.
+ * - Then one thing of the rest, for the next round's answer: every machine's load, or one check's report and outages,
+ *   whichever has waited longest past its ten minutes, but first a check that has just gone up or down. One a round, as
+ *   a Worker on the free plan has 10 ms of processor time and every call takes some of it: with the 15 checks
+ *   HetrixTools gives for nothing, each thing comes round every sixteen minutes. HetrixTools allows our account 20
+ *   calls a minute, and a round makes 4 at most.
  *
  * A part that fails keeps its last good figures and is tried again when it is next due, so a failed fetch loses
  * nothing and an API that refuses us is not asked again every minute.
@@ -48,14 +50,11 @@ export type Options = {
 
 const minute = 60;
 
-/** How long each part keeps before it is fetched again, in seconds. The states are fetched every round. */
-const every = { report: 10 * minute, load: 10 * minute };
+/** How long the load and each report keep before they are fetched again, in seconds. The states are fetched every round. */
+const every = 10 * minute;
 
 /** Rounds start on the minute but not to the second, so a part due a moment after a round waits for none. */
 const slack = 30;
-
-/** The most checks whose report and outages are fetched in one round, two calls each. */
-const perRound = 2;
 
 type State = { checks: Check[]; notice: Notice | null };
 /** What is kept of a check's last 30 days. */
@@ -77,10 +76,6 @@ export async function round(options: Options): Promise<void> {
   const put = (name: string, part: Part) => {
     parts.set(name, part);
     changed.set(name, part);
-  };
-  const due = (name: string, every: number) => {
-    const part = parts.get(name);
-    return !part || now() - part.tried >= every - slack;
   };
   const keep = (name: string, value: unknown) => {
     const at = now();
@@ -131,43 +126,58 @@ export async function round(options: Options): Promise<void> {
   await store.write({ parts: changed, gone, answer });
   changed.clear();
 
-  // HetrixTools and New Relic are asked side by side.
-  await Promise.all([
-    (async () => {
-      const waiting = shown
-        .filter((check) => due(`report ${check.id}`, every.report))
-        .sort((a, b) => (parts.get(`report ${a.id}`)?.tried ?? 0) - (parts.get(`report ${b.id}`)?.tried ?? 0))
-        .slice(0, perRound);
-      for (const check of limited ? [] : waiting) {
-        const name = `report ${check.id}`;
-        try {
-          const report = await hetrixtools.report(check.id);
-          const outages = await hetrixtools.outages(check.id, now() - 30 * 24 * 60 * minute);
-          keep(name, { report, outages } satisfies History);
-        } catch (error) {
-          failed(name, error, `report of ${check.name}`);
-          if (error instanceof HetrixToolsError && error.status === 429) break;
-        }
-      }
-    })(),
-    (async () => {
+  const next: { name: string; label: string; first: boolean; due: number; ask: () => Promise<unknown> }[] = [];
+  const tried = (name: string) => parts.get(name)?.tried ?? 0;
+  const hosts = new Set(shown.flatMap(namesOf).filter((name) => name !== null));
+  if (hosts.size) {
+    next.push({
+      name: "load",
+      label: "load",
+      first: false,
+      due: tried("load") + every,
       // Kept for the machines a check is on, however long one has sent nothing, as one that is down: so its checks stay
       // together under its name.
-      const hosts = new Set(shown.flatMap(namesOf).filter((name) => name !== null));
-      if (!hosts.size || !due("load", every.load)) return;
-      const known = new Map(load?.value);
-      try {
+      async ask() {
+        const known = new Map(load?.value);
         const fresh = await newrelic.load(known, now() * 1000);
-        keep("load", [...hosts].flatMap((host) => {
+        return [...hosts].flatMap((host) => {
           const one = fresh.get(host) ?? known.get(host);
           return one ? [[host, one]] : [];
-        }));
-      } catch (error) {
-        failed("load", error);
-      }
-    })(),
-  ]);
-  if (changed.size) await store.write({ parts: changed, gone: [], answer: null });
+        });
+      },
+    });
+  }
+  for (const check of limited ? [] : shown) {
+    const name = `report ${check.id}`;
+    const last = tried(name);
+    // Gone up or down since, it has an outage more or the end of one, which is what its readers come for. Asked for in
+    // the minute of the change it may not have it yet, so it is asked for once more; and only every other round, so a
+    // check that comes and goes leaves the rest their turn.
+    const turned = last > 0 && last < (check.since ?? 0) + minute;
+    next.push({
+      name,
+      label: `report of ${check.name}`,
+      first: turned,
+      due: last + (turned ? 2 * minute : every),
+      async ask() {
+        const [report, outages] = await Promise.all([
+          hetrixtools.report(check.id),
+          hetrixtools.outages(check.id, now() - 30 * 24 * 60 * minute),
+        ]);
+        return { report, outages } satisfies History;
+      },
+    });
+  }
+  const one = next
+    .filter(({ due }) => due <= now() + slack)
+    .sort((a, b) => Number(b.first) - Number(a.first) || a.due - b.due)[0];
+  if (!one) return;
+  try {
+    keep(one.name, await one.ask());
+  } catch (error) {
+    failed(one.name, error, one.label);
+  }
+  await store.write({ parts: changed, gone: [], answer: null });
 }
 
 /** The first 16 bytes of the answer's SHA-256, in hex: its ETag, so an unchanged answer is not sent again. */

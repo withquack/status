@@ -5,7 +5,8 @@
  *
  * Only the last hour is asked for, and put at the end of the day known before. A day of every machine is thousands of
  * rows, more than a Worker on the free plan has the time to read, and asked for one, New Relic leaves the newest step
- * empty for some minutes after it ends; asked for the last hour, it has it.
+ * empty for some minutes after it ends; asked for the last hour, it has it. When it has been out of reach for longer,
+ * what was missed is asked for with it, up to six hours.
  *
  * Docs: https://docs.newrelic.com/docs/apis/nerdgraph/examples/nerdgraph-nrql-tutorial/
  */
@@ -20,6 +21,7 @@ export type Region = keyof typeof endpoints;
 /** Each point of the day is ten minutes' average, as design's plan for Service Status has it. */
 export const step = 600;
 const steps = 144;
+const hour = 60 * 60;
 
 /**
  * One machine's last 24 hours: the average of each step, oldest first, null where the agent sent nothing. Processor
@@ -45,7 +47,7 @@ export type Load = {
 type Row = { facet: string | string[] } & Record<string, unknown>;
 type Step = Row & { beginTimeSeconds: number };
 
-/** The last hour's steps, for each machine and each of its network interfaces and disks; and the day of each interface, as one. */
+/** The steps asked for, for each machine and each of its network interfaces and disks; and the day of each interface, as one. */
 type Rows = { system: Step[]; network: Step[]; interfaces: Row[]; storage: Step[] };
 
 const query = `query ($account: Int!, $system: Nrql!, $network: Nrql!, $interfaces: Nrql!, $storage: Nrql!) {
@@ -81,21 +83,25 @@ export function newrelic(
   }
 
   return {
-    /** Every machine's last 24 hours, by hostname: those `known` from before, moved on to now, with the last hour's figures. */
+    /** Every machine's last 24 hours, by hostname: those `known` from before, moved on to now, with the figures since. */
     async load(known: Map<string, Load>, now = Date.now()): Promise<Map<string, Load>> {
       // Whole steps only, ending a minute ago, so the last one has every sample the agents sent in it.
       const until = Math.floor((now / 1000 - 60) / step) * step;
       const from = until - steps * step;
-      const hour = `SINCE ${(until - 60 * 60) * 1000} UNTIL ${until * 1000} TIMESERIES ${step / 60} minutes LIMIT 100`;
+      // The last hour, whose steps may have been asked for before all of their samples were in; and as much before the
+      // end of the day known, when that is longer ago than the last round's.
+      const ended = Math.max(0, ...[...known.values()].map((load) => load.from + steps * step));
+      const since = Math.max(until - 6 * hour, Math.min(until, ended + step) - hour);
+      const recent = `SINCE ${since * 1000} UNTIL ${until * 1000} TIMESERIES ${step / 60} minutes LIMIT 100`;
       const day = `SINCE ${from * 1000} UNTIL ${until * 1000} LIMIT 100`;
       const network = "SELECT average(receiveBytesPerSecond) AS received, average(transmitBytesPerSecond) AS sent FROM NetworkSample FACET hostname, interfaceName";
       const data = await ask<{ actor: { account: { [name in keyof Rows]: { results: Rows[name] } } } }>(query, {
         account,
-        system: `SELECT average(cpuPercent) AS cpu, average(memoryUsedBytes) AS memory, average(memoryTotalBytes) AS memoryTotal FROM SystemSample FACET hostname ${hour}`,
-        network: `${network} ${hour}`,
+        system: `SELECT average(cpuPercent) AS cpu, average(memoryUsedBytes) AS memory, average(memoryTotalBytes) AS memoryTotal FROM SystemSample FACET hostname ${recent}`,
+        network: `${network} ${recent}`,
         interfaces: `${network} ${day}`,
         // SystemSample counts a disk's reads and writes, not their bytes; StorageSample has the bytes, for each disk.
-        storage: `SELECT average(readBytesPerSecond) AS diskRead, average(writeBytesPerSecond) AS diskWrite FROM StorageSample FACET hostname, device ${hour}`,
+        storage: `SELECT average(readBytesPerSecond) AS diskRead, average(writeBytesPerSecond) AS diskWrite FROM StorageSample FACET hostname, device ${recent}`,
       });
       const { system, network: rates, interfaces, storage } = data.actor.account;
       return loads(
