@@ -205,7 +205,14 @@ async function ask() {
   } catch {
     late = true;
   }
-  draw();
+  try {
+    draw();
+  } catch (error) {
+    // A page left open while the site was built again may not know these figures' shape. Opened again it does, and has
+    // them in it; at most once a minute, in case it is the page of today that fails.
+    if (performance.now() < minute) throw error;
+    location.reload();
+  }
 }
 
 /**

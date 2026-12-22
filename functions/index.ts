@@ -12,7 +12,7 @@ import type { Env } from "../tally/index.ts";
 const patience = 1500;
 
 export const onRequestGet: PagesFunction<Pick<Env, "TALLY">> = async ({ request, env, next }) => {
-  const figures = last(env.TALLY);
+  const figures = kept(env.TALLY);
   // The page is asked for whole, even for a browser that has it: what it has says how things were.
   const asked = new Headers(request.headers);
   asked.delete("if-none-match");
@@ -40,18 +40,29 @@ export const onRequestGet: PagesFunction<Pick<Env, "TALLY">> = async ({ request,
   return answer;
 };
 
+/**
+ * The page filled in last, kept for the rest of its minute. Most people look while something is down, and then most of
+ * them get the same page: Cloudflare gives each visit 10 ms of processor time.
+ */
+let last = { built: "", figures: "", minute: 0, page: "" };
+
 function filled(built: string, figures: string | null) {
   if (figures === null) return built;
+  const now = Date.now();
+  const minute = Math.floor(now / 60_000);
   try {
-    return written(built, figures, Date.now());
+    if (built !== last.built || figures !== last.figures || minute !== last.minute) {
+      last = { built, figures, minute, page: written(built, figures, now) };
+    }
+    return last.page;
   } catch (error) {
     console.error(error);
     return built;
   }
 }
 
-/** The tally's last answer, as JSON, or null. */
-async function last(db: D1Database) {
+/** What the tally last put in D1, as JSON, or null. */
+async function kept(db: D1Database) {
   const read = db
     .prepare("SELECT body FROM answer WHERE id = 1")
     .first<string>("body")

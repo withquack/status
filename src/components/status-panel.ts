@@ -5,13 +5,13 @@
  * checks it has; a machine's load, which a site has none of, comes last.
  */
 import type { Load, Machine } from "../data/status.ts";
-import { countedFrom, outagesOf, present, thirtyDays } from "./status-figures.ts";
+import { countedFrom, outagesOf, present, type Day } from "./status-figures.ts";
 import { placeTile } from "./status-places.ts";
 import { bytes, dayOf, esc, lasted, minute, moment, speed, type Reader } from "./status-words.ts";
 
-/** Each part by its name in the row (status-row.astro), as HTML; empty when the machine has none of it. */
-export function panelOf(machine: Machine, reader: Reader) {
-  return { outages: outages(machine, reader), answers: answers(machine), load: machine.load ? load(machine.load, reader) : "" };
+/** Each part by its name in the row (status-row.astro), as HTML; empty when the machine has none of it. `days` are its last 30. */
+export function panelOf(machine: Machine, days: Day[], reader: Reader) {
+  return { outages: outages(machine, days, reader), answers: answers(machine), load: machine.load ? load(machine.load, reader) : "" };
 }
 
 const heading = (title: string) => `<h3 class="type-heading-01">${title}</h3>`;
@@ -50,13 +50,14 @@ function table(head: string[], rows: string[][]) {
  * When each was and how long it lasted, two columns, so they fit a phone. Under the first is what else there is to
  * know of it: that it was planned, or that one check alone was out.
  */
-function outages(machine: Machine, reader: Reader) {
+function outages(machine: Machine, days: Day[], reader: Reader) {
   const title = heading("Outages in the last 30\u00a0days");
   const all = outagesOf(machine);
   if (!all.length) {
-    // Said as far back as there are figures, as the row's uptime is.
-    const from = countedFrom(thirtyDays(machine, reader.now));
-    return `${title}<p class="mt-2 text-secondary">${from ? `None since ${dayOf(from, reader.now)}.` : "None."}</p>`;
+    // Said as far back as there are figures, as the row's uptime is; of a machine just added there are none yet.
+    const from = countedFrom(days);
+    const none = from ? `None since ${dayOf(from, reader.now)}.` : days.some((day) => day.uptime !== null) ? "None." : "No figures yet.";
+    return `${title}<p class="mt-2 text-secondary">${none}</p>`;
   }
   return (
     title +
@@ -92,17 +93,11 @@ const place = (key: string) =>
  * Each place has its tile beside its name, so every cell's line is the tile's 32px, and a row 64px with its hairline.
  */
 function answers(machine: Machine) {
-  const times: Record<string, { sum: number; count: number }> = {};
-  for (const { response } of machine.checks.flatMap((check) => check.days)) {
-    for (const [key, ms] of Object.entries(response)) {
-      const time = (times[key] ??= { sum: 0, count: 0 });
-      time.sum += ms;
-      time.count++;
-    }
-  }
-  const rows = Object.entries(times).map(([key, { sum, count }]) => [
+  const times: Record<string, number[]> = {};
+  for (const [key, ms] of machine.checks.flatMap((check) => Object.entries(check.answers))) (times[key] ??= []).push(ms);
+  const rows = Object.entries(times).map(([key, all]) => [
     `<span class="flex h-8 items-center gap-3 max-[22rem]:gap-2">${placeTile(key)}${esc(place(key))}</span>`,
-    `<span class="flex h-8 items-center">${Math.round(sum / count)}\u00a0ms</span>`,
+    `<span class="flex h-8 items-center">${Math.round(all.reduce((sum, ms) => sum + ms, 0) / all.length)}\u00a0ms</span>`,
   ]);
   // A heartbeat, as teal's agent sends, is no answer to time.
   return rows.length ? heading("How fast it answers, on average") + table(["From", "Answers in"], rows) : "";
@@ -266,7 +261,7 @@ function chart(spec: Chart, reader: Reader) {
         <span>${spec.format(spec.top).replace(/\.0(?=\D)/, "")}</span><span>0</span>
       </div>
       <div data-plot class="relative h-16 cursor-crosshair touch-pan-y">
-        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" role="img" aria-label="${esc(spoken(spec))}"><line x1="0" x2="${width}" y1="0" y2="0" stroke="#393939" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="${width}" y1="100" y2="100" stroke="#525252" stroke-width="1" vector-effect="non-scaling-stroke"/><g data-drawn></g></svg>
+        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${width}" y1="0" y2="0" stroke="#393939" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="${width}" y1="100" y2="100" stroke="#525252" stroke-width="1" vector-effect="non-scaling-stroke"/><g data-drawn></g></svg>
         <span data-marks hidden class="pointer-events-none absolute inset-0"><span data-mark class="absolute inset-y-0 w-px bg-gray-30"></span>${spec.series.map((series) => `<span data-mark class="absolute -ml-[3.5px] -mt-1 size-2" style="background:${series.color}"></span>`).join("")}</span>
       </div>
       <span></span>

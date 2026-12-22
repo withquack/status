@@ -22,8 +22,26 @@ export type Row = { name: string; developing: boolean; words: Record<string, str
 export type Page = { picture: Picture; answer: string; checked: string; notice: string; rows: Row[] };
 
 export function pageOf(status: ServiceStatus | null, reader: Reader, late = false): Page {
+  bridge(status);
   const old = !status || stale(status, reader.now);
   return { ...answerOf(status, reader, late), rows: (status?.machines ?? []).map((machine) => rowOf(machine, reader, old)) };
+}
+
+/**
+ * Until the tally that sends each check's days by their dates is deployed: it sent them as a list, each with how long
+ * the check took to answer each place that day.
+ */
+function bridge(status: ServiceStatus | null) {
+  for (const check of (status?.machines ?? []).flatMap((machine) => machine.checks)) {
+    if (!Array.isArray(check.days)) continue;
+    const list = check.days as { date: string; uptime: number | null; response: Record<string, number> }[];
+    const times: Record<string, number[]> = {};
+    for (const [where, ms] of list.flatMap((day) => Object.entries(day.response))) (times[where] ??= []).push(ms);
+    check.days = Object.fromEntries(list.flatMap(({ date, uptime }) => (uptime === null ? [] : [[date, uptime]])));
+    check.answers = Object.fromEntries(
+      Object.entries(times).map(([where, all]) => [where, Math.round(all.reduce((sum, ms) => sum + ms, 0) / all.length)]),
+    );
+  }
 }
 
 /* ---------------------------------------------------------------------
@@ -58,7 +76,8 @@ export function readingOf(machine: Machine, { date, uptime }: Day, now: number) 
 function rowOf(machine: Machine, reader: Reader, old: boolean): Row {
   const days = thirtyDays(machine, reader.now);
   const known = days.some((day) => day.uptime !== null);
-  const count = (level: (typeof levels)[number]) => days.filter((day) => levelOf(day) === level).length;
+  const each = days.map(levelOf);
+  const count = (level: (typeof levels)[number]) => each.filter((one) => one === level).length;
   // Over the last 30 days, or since the first of them HetrixTools has figures for: a new machine, or the days after
   // HetrixTools was not checking, says from when.
   const uptime = worst(machine.checks.map((check) => check.uptime));
@@ -68,12 +87,12 @@ function rowOf(machine: Machine, reader: Reader, old: boolean): Row {
 
   const words: Record<string, string> = {
     state: tag(machine.state, old),
-    days: days.map((day) => `<i data-level="${levelOf(day).name}"></i>`).join(""),
+    days: each.map(({ name }) => `<i data-level="${name}"></i>`).join(""),
     summary: `The last 30\u00a0days: ${levels.filter(count).map((level) => `${plural(count(level), "day")} ${level.many}`).join(", ")}.`,
     since: from ? `Since ${moment("since", from, reader)}` : "",
     // Beside since when, a phone has room for the figure alone.
     uptime: uptime === null || !known ? "" : figure(percent(uptime), from ? `<span class="max-[26rem]:hidden">${over}</span>` : over),
-    ...panelOf(machine, reader),
+    ...panelOf(machine, days, reader),
   };
   const { city, country } = about(machine.name);
   return {
@@ -102,27 +121,33 @@ export function written(page: string, figures: string, now: number) {
   const pattern = templateOf(page, "row");
   const list = (developing: boolean) =>
     rows.filter((row) => row.developing === developing).map((row) => fill(pattern, row)).join("");
-  const places: Record<string, string> = {
+  const words: Record<string, string> = {
     ...parts,
     picture: templateOf(page, picture),
     used: list(false),
     developing: list(true),
     figures: `<script type="application/json" data-figures data-written="${now}">${figures.replace(/</g, "\\u003c")}</script>`,
   };
-  for (const [name, html] of Object.entries(places)) {
-    const [open, close] = [`<!--${name}-->`, `<!--/${name}-->`];
-    const from = page.indexOf(open) + open.length;
-    const to = page.indexOf(close, from);
-    if (from < open.length || to < 0) throw new Error(`the page has no place for its ${name}`);
-    if (from < page.indexOf("<!--answer-->")) throw new Error(`the place for its ${name} stands before the answer's`);
-    page = page.slice(0, from) + html + page.slice(to);
-  }
-  return page;
+  // In one pass, as the page is long and this is done for every visitor.
+  const filled: string[] = [];
+  const whole = page.replace(places, (place, name: string) => {
+    const html = words[name];
+    if (html === undefined) return place;
+    filled.push(name);
+    return `<!--${name}-->${html}<!--/${name}-->`;
+  });
+  const missing = Object.keys(words).filter((name) => !filled.includes(name));
+  if (missing.length) throw new Error(`the page has no place for its ${missing.join(", ")}`);
+  if (filled[0] !== "answer") throw new Error(`the place for its ${filled[0]} stands before the answer's`);
+  return whole;
 }
+
+/** A place in the page, with what stands in it until it is filled. */
+const places = /<!--(\w+)-->[^]*?<!--\/\1-->/g;
 
 /** What is in one of the page's templates, by its name. */
 function templateOf(page: string, name: string) {
-  const found = new RegExp(`<template data-of="${name}"[^>]*>([\\s\\S]*?)</template>`).exec(page);
-  if (!found) throw new Error(`the page has no template of its ${name}`);
-  return found[1]!;
+  const open = page.indexOf(`<template data-of="${name}"`);
+  if (open < 0) throw new Error(`the page has no template of its ${name}`);
+  return page.slice(page.indexOf(">", open) + 1, page.indexOf("</template>", open));
 }

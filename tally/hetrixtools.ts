@@ -41,8 +41,10 @@ export type StatusPage = {
 export type Report = {
   /** Over the whole report, maintenance not counted. */
   uptime: number | null;
-  /** Oldest first. */
-  days: { date: string; uptime: number | null; outages: number; response: Record<string, number> }[];
+  /** Each day's uptime by its date, 2026-12-19, but for the days without figures. */
+  days: Record<string, number>;
+  /** How long it takes to answer each place it is checked from, by the place, in milliseconds, on average over those days. */
+  answers: Record<string, number>;
 };
 
 export type Outage = { start: number; end: number | null; maintenance: boolean };
@@ -67,7 +69,7 @@ type RawMonitor = {
   last_status_change?: number;
 };
 
-type RawUptime = { percentage?: number; downtimes?: number };
+type RawUptime = { percentage?: number };
 
 type RawReport = {
   data?: Record<string, { uptime?: RawUptime; response_time?: Record<string, number> }>;
@@ -168,22 +170,19 @@ export function hetrixtools(key: string, fetch: typeof globalThis.fetch = global
       const path = `/uptime-monitors/${id}/report`;
       const report = (await get<RawReport>(path, { days: 30 })) ?? { data: {} };
       if (!report.data) throw new Error(`HetrixTools ${path}: an answer with no data`);
-      const byKey = <T>(entries: Record<string, T>) =>
-        Object.entries(entries).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-      return {
-        uptime: report.summary?.uptime?.percentage ?? null,
-        days: byKey(report.data).map(([date, day]) => ({
-          date,
-          uptime: day.uptime?.percentage ?? null,
-          outages: day.uptime?.downtimes ?? 0,
+      const days: Report["days"] = {};
+      const times: Record<string, number[]> = {};
+      for (const [date, day] of Object.entries(report.data)) {
+        if (day.uptime?.percentage != null) days[date] = day.uptime.percentage;
+        for (const [where, ms] of Object.entries(day.response_time ?? {})) {
           // A heartbeat check has no response time, and HetrixTools gives it one of 0 from a single place.
-          response: Object.fromEntries(
-            Object.entries(day.response_time ?? {})
-              .filter(([, ms]) => ms > 0)
-              .map(([where, ms]) => [where, Math.round(ms)]),
-          ),
-        })),
-      };
+          if (ms > 0) (times[where] ??= []).push(ms);
+        }
+      }
+      const answers = Object.fromEntries(
+        Object.entries(times).map(([where, all]) => [where, Math.round(all.reduce((sum, ms) => sum + ms, 0) / all.length)]),
+      );
+      return { uptime: report.summary?.uptime?.percentage ?? null, days, answers };
     },
 
     /** A check's outages that started after `since` (in seconds), newest first. */

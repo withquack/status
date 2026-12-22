@@ -124,9 +124,12 @@ function upstream(now: () => number) {
       assert.equal(new Headers(init?.headers).get("api-key"), "relic-key");
       const { variables } = JSON.parse(String(init?.body));
       assert.equal(variables.account, 1234567);
-      assert.match(variables.system, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
-      assert.match(variables.systemHour, /FROM SystemSample FACET hostname SINCE \d+ UNTIL \d+ TIMESERIES 10 minutes/);
-      const from = Number(/SINCE (\d+)/.exec(variables.system)![1]) / 1000;
+      // The last hour, step by step, and the day of each interface as one.
+      const [hour, until] = /SINCE (\d+) UNTIL (\d+) TIMESERIES 10 minutes LIMIT 100$/.exec(variables.system)!.slice(1).map(Number) as [number, number];
+      assert.equal(until - hour, 3_600_000);
+      for (const name of ["network", "storage"]) assert.ok(variables[name].endsWith(variables.system.slice(variables.system.indexOf("SINCE"))), variables[name]);
+      assert.ok(variables.interfaces.endsWith(`FACET hostname, interfaceName SINCE ${until - day * 1000} UNTIL ${until} LIMIT 100`), variables.interfaces);
+      const [first, newest] = [hour / 1000, until / 1000 - step];
       // prettier-ignore
       return json({
         data: {
@@ -134,34 +137,30 @@ function upstream(now: () => number) {
             account: {
               system: {
                 results: [
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: "greylag", hostname: "greylag", cpu: 12.345, memory: 1_020_000_000.4, memoryTotal: 4_000_000_000 },
-                  { beginTimeSeconds: from + 143 * step, endTimeSeconds: from + 144 * step, facet: "greylag", hostname: "greylag", cpu: 50, memory: 1_100_000_000, memoryTotal: 8_000_000_000 },
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: "teal", hostname: "teal", cpu: 2, memory: 30 },
-                  { beginTimeSeconds: from, endTimeSeconds: from + step, facet: "owners-laptop", hostname: "owners-laptop", cpu: 5, memory: 5 },
+                  { beginTimeSeconds: first, endTimeSeconds: first + step, facet: "greylag", hostname: "greylag", cpu: 12.345, memory: 1_020_000_000.4, memoryTotal: 4_000_000_000 },
+                  { beginTimeSeconds: newest, endTimeSeconds: newest + step, facet: "greylag", hostname: "greylag", cpu: 50, memory: 1_100_000_000, memoryTotal: 8_000_000_000 },
+                  { beginTimeSeconds: first, endTimeSeconds: first + step, facet: "teal", hostname: "teal", cpu: 2, memory: 30 },
+                  { beginTimeSeconds: first, endTimeSeconds: first + step, facet: "owners-laptop", hostname: "owners-laptop", cpu: 5, memory: 5 },
                 ],
               },
               network: {
                 results: [
-                  { beginTimeSeconds: from, facet: ["greylag", "enp5s0"], received: 125000.4, sent: 250000 },
-                  { beginTimeSeconds: from, facet: ["greylag", "pelican0"], received: 1000, sent: 1000 },
-                  { beginTimeSeconds: from, facet: ["greylag", "tailscale0"], received: 20, sent: 20 },
+                  { beginTimeSeconds: first, facet: ["greylag", "enp5s0"], received: 125000.4, sent: 250000 },
+                  { beginTimeSeconds: first, facet: ["greylag", "pelican0"], received: 900000, sent: 900000 },
                 ],
               },
-              // As New Relic answers: the day's newest step is empty, and the last hour has it.
-              systemHour: {
-                results: [{ beginTimeSeconds: from + 143 * step, facet: "greylag", hostname: "greylag", cpu: null, memory: null, memoryTotal: null }],
+              interfaces: {
+                results: [
+                  { facet: ["greylag", "enp5s0"], received: 125000.4, sent: 250000 },
+                  { facet: ["greylag", "pelican0"], received: 1000, sent: 1000 },
+                  { facet: ["greylag", "tailscale0"], received: 20, sent: 20 },
+                ],
               },
-              networkHour: { results: [] },
-              // Two disks, added up; the hour fills the day's empty newest step.
               storage: {
                 results: [
-                  { beginTimeSeconds: from, facet: ["greylag", "/dev/sda2"], diskRead: 3, diskWrite: 30.6 },
-                  { beginTimeSeconds: from, facet: ["greylag", "/dev/sdb"], diskRead: 2, diskWrite: 4 },
-                  { beginTimeSeconds: from + 143 * step, facet: ["greylag", "/dev/sda2"], diskRead: null, diskWrite: null },
+                  { beginTimeSeconds: first, facet: ["greylag", "/dev/sda2"], diskRead: 3, diskWrite: 30.6 },
+                  { beginTimeSeconds: first, facet: ["greylag", "/dev/sdb"], diskRead: 2, diskWrite: 4 },
                 ],
-              },
-              storageHour: {
-                results: [{ beginTimeSeconds: from + 143 * step, facet: ["greylag", "/dev/sda2"], diskRead: 7, diskWrite: 70 }],
               },
             },
           },
@@ -244,50 +243,61 @@ test("the name in an address of ours", () => {
   assert.equal(labelOf(null), null);
 });
 
-test("a machine’s network is its busiest interface, and its steps start where the window does", () => {
-  const from = 1_000_000 * step;
-  const machines = loads(
-    [
-      { beginTimeSeconds: from + step, facet: "teal", cpu: 1.26, memory: 2, memoryTotal: 4096 },
-      { beginTimeSeconds: from, facet: "teal", cpu: 1, memory: 1, memoryTotal: 2048 },
-    ],
-    [
-      { beginTimeSeconds: from, facet: ["teal", "docker0"], received: 10, sent: 10 },
-      { beginTimeSeconds: from, facet: ["teal", "eth0"], received: 100, sent: 50 },
-      { beginTimeSeconds: from + step, facet: ["teal", "eth0"], received: null, sent: 70.6 },
-      { beginTimeSeconds: from + 144 * step, facet: ["teal", "eth0"], received: 999, sent: 999 },
-    ],
-    [],
+/** A day's steps from `from`, and what New Relic has for one of them. */
+const from = 1_000_000 * step;
+const at = (index: number, facet: string | string[], figures: Record<string, number | null>) => ({ beginTimeSeconds: from + index * step, facet, ...figures });
+const nothing = { system: [], network: [], interfaces: [], storage: [] };
+
+test("a machine’s network is its busiest interface’s over the day, and its disks are added up", () => {
+  const teal = loads(
+    {
+      system: [at(143, "teal", { cpu: 1.26, memory: 2, memoryTotal: 4096 }), at(142, "teal", { cpu: 1, memory: 1, memoryTotal: 2048 })],
+      network: [
+        at(142, ["teal", "docker0"], { received: 900, sent: 900 }),
+        at(142, ["teal", "eth0"], { received: 100, sent: 50 }),
+        at(143, ["teal", "eth0"], { received: null, sent: 70.6 }),
+        at(144, ["teal", "eth0"], { received: 999, sent: 999 }),
+      ],
+      interfaces: [
+        { facet: ["teal", "docker0"], received: 10, sent: 10 },
+        { facet: ["teal", "eth0"], received: 60, sent: 40 },
+        { facet: ["teal", "tailscale0"], received: 30, sent: null },
+      ],
+      storage: [
+        at(142, ["teal", "/dev/sda2"], { diskRead: 3, diskWrite: 30.6 }),
+        at(142, ["teal", "/dev/sdb"], { diskRead: 2, diskWrite: null }),
+      ],
+    },
     from,
-  );
-  const teal = machines.get("teal")!;
+  ).get("teal")!;
   assert.equal(teal.cpu.length, 144);
-  assert.deepEqual(teal.cpu.slice(0, 3), [1, 1.3, null]);
+  assert.deepEqual(teal.cpu.slice(-3), [null, 1, 1.3]);
   assert.equal(teal.memoryTotal, 4096, "the newest step’s total, though an older row comes after it");
-  assert.deepEqual(teal.received.slice(0, 3), [100, null, null]);
-  assert.deepEqual(teal.sent.slice(0, 3), [50, 71, null]);
-  assert.equal(teal.received[143], null, "a step past the window is dropped");
+  assert.deepEqual(teal.received.slice(-3), [null, 100, null], "a burst on a bridge is not the machine’s network");
+  assert.deepEqual(teal.sent.slice(-3), [null, 50, 71], "a step past the day is dropped");
+  assert.deepEqual(teal.diskRead.slice(-3), [null, 5, null]);
+  assert.deepEqual(teal.diskWrite.slice(-3), [null, 31, null]);
 });
 
-test("a step the day and the hour both have counts once toward the busiest interface", () => {
-  const from = 1_000_000 * step;
-  const machines = loads(
-    [],
-    [
-      { beginTimeSeconds: from, facet: ["teal", "eth0"], received: 150, sent: 0 },
-      { beginTimeSeconds: from + 143 * step, facet: ["teal", "docker0"], received: 100, sent: 0 },
-      { beginTimeSeconds: from + 143 * step, facet: ["teal", "docker0"], received: 100, sent: 0 },
-    ],
-    [],
-    from,
-  );
-  assert.equal(machines.get("teal")!.received[0], 150, "eth0, at 150, outweighs docker0’s 100 counted once");
+test("the last hour goes at the end of the day known before", () => {
+  const known = loads({ ...nothing, system: [at(0, "teal", { cpu: 1 }), at(142, "teal", { cpu: 2 }), at(143, "teal", { cpu: 3 }), at(143, "greylag", { cpu: 9 })] }, from);
+  // Half an hour later: a step New Relic has nothing for now keeps what it had, and one it has anew is the newer.
+  const later = loads({ ...nothing, system: [at(142, "teal", { cpu: null }), at(143, "teal", { cpu: 4 }), at(146, "teal", { cpu: 5 })] }, from + 3 * step, known);
+  const teal = later.get("teal")!;
+  assert.equal(teal.from, from + 3 * step);
+  assert.equal(teal.cpu.length, 144);
+  assert.deepEqual(teal.cpu.slice(138), [null, 2, 4, null, null, 5]);
+  assert.equal(teal.cpu[0], null, "what is over a day old is gone");
+  // A machine that sends nothing keeps its day as it passes, and is gone once it has.
+  assert.equal(later.get("greylag")!.cpu[140], 9);
+  assert.equal(loads(nothing, from + 143 * step, known).get("greylag")!.cpu[0], 9);
+  assert.equal(loads(nothing, from + 144 * step, known).size, 0);
 });
 
 test("answers with every check on the status page, grouped by machine, with each machine’s load", async () => {
   const { run, status, calls, lines } = tally();
-  // Five checks, two a round.
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  // Five checks, two a round, and what a round fetches is in the next one's answer.
+  for (let rounds = 0; rounds < 4; rounds++) await run();
   const answer = status();
 
   assert.deepEqual(lines, []);
@@ -309,14 +319,12 @@ test("answers with every check on the status page, grouped by machine, with each
   );
 
   const [teal, greylag, vault, landing] = answer.machines;
-  assert.equal(teal!.load!.cpu[0], 2, "teal’s check is named after it");
+  assert.equal(teal!.load!.cpu[138], 2, "teal’s check is named after it");
   const wings = greylag!.checks[0]!;
   assert.equal(wings.uptime, 99.9769);
   assert.equal(wings.since, new Date((start - 3 * day) * 1000).toISOString().replace(".000", ""));
-  assert.deepEqual(wings.days, [
-    { date: "2026-12-01", uptime: 99.3056, outages: 1, response: { frankfurt: 22 } },
-    { date: "2026-12-02", uptime: 100, outages: 0, response: { frankfurt: 22, warsaw: 30 } },
-  ]);
+  assert.deepEqual(wings.days, { "2026-12-01": 99.3056, "2026-12-02": 100 });
+  assert.deepEqual(wings.answers, { frankfurt: 22, warsaw: 30 }, "on average, and nothing from where it was not timed");
   assert.deepEqual(
     wings.outages.map((outage) => [outage.end === null, outage.maintenance]),
     [
@@ -329,19 +337,17 @@ test("answers with every check on the status page, grouped by machine, with each
 
   const load = greylag!.load!;
   assert.equal(load.step, 600);
-  assert.equal(load.cpu[0], 12.3);
-  assert.equal(load.cpu[143], 50);
-  assert.equal(load.diskRead[143], 7, "the hour fills the day’s empty newest step");
-  assert.equal(load.diskRead[0], 5, "every disk of a machine, added up");
-  assert.equal(load.diskWrite[0], 35, "disk in whole bytes a second");
-  assert.equal(load.memory[0], 1_020_000_000, "memory in whole bytes");
-  assert.equal(load.memoryTotal, 8_000_000_000, "the newest step’s total, even though the hour says nothing");
-  assert.equal(load.received[0], 125000);
-  assert.equal(load.sent[0], 250000);
+  assert.deepEqual(load.cpu.slice(137), [null, 12.3, null, null, null, null, 50], "the hour ends the day");
+  assert.equal(load.diskRead[138], 5, "every disk of a machine, added up");
+  assert.equal(load.diskWrite[138], 35, "disk in whole bytes a second");
+  assert.equal(load.memory[138], 1_020_000_000, "memory in whole bytes");
+  assert.equal(load.memoryTotal, 8_000_000_000, "the newest step’s total");
+  assert.equal(load.received[138], 125000);
+  assert.equal(load.sent[138], 250000);
   assert.equal(vault!.load, null, "vault.quack.host is a site, and New Relic has no machine called vault");
   assert.equal(landing!.load, null);
 
-  // Both pages of checks were read, and New Relic was asked once in the three rounds.
+  // Both pages of checks were read, and New Relic was asked once in the four rounds.
   assert.ok(calls.some((call) => call.includes("/uptime-monitors?per_page=200&page=2")));
   assert.equal(calls.filter((call) => call.startsWith("POST api.newrelic.com")).length, 1);
 });
@@ -400,17 +406,46 @@ test("asks HetrixTools for two checks’ histories a round, each every ten minut
   for (const round of rounds) assert.ok(round.filter((call) => call.includes("hetrixtools")).length <= 7, String(round));
 });
 
-test("forgets the history of a check taken off the status page, and any part no round keeps", async () => {
+test("the states are in place before anything else is asked for", async () => {
+  const { store } = memory();
+  const events: string[] = [];
+  const { run } = tally({
+    store: {
+      read: store.read,
+      async write(changes) {
+        events.push(`writes ${[...changes.parts.keys()].sort().join(", ")}${changes.answer ? " and the answer" : ""}`);
+        await store.write(changes);
+      },
+    },
+    wrap: (working) => (input, init) => {
+      events.push(`asks ${new URL(String(input)).pathname}`);
+      return working(input, init);
+    },
+  });
+  await run();
+  const written = events.indexOf("writes state and the answer");
+  assert.ok(written > 0, events.join("\n"));
+  assert.ok(events.slice(0, written).every((event) => /^asks \S*\/(status-pages|uptime-monitors)$/.test(event)), events.join("\n"));
+  assert.equal(events.at(-1), "writes load, report teal, report wings");
+  // Nothing is due a minute later but the reports still waiting.
+  events.length = 0;
+  await run();
+  await run();
+  await run();
+  assert.equal(events.filter((event) => event.startsWith("writes")).join("; "), "writes state and the answer; writes report sftp, report vault; writes state and the answer; writes report landing; writes state and the answer");
+});
+
+test("forgets the report of a check taken off the status page, and any part no round keeps", async () => {
   let dropped = false;
   const { run, parts, status } = tally({ wrap: (fetch) => without("landing", () => dropped, fetch) });
   parts.set("rows", { tried: start, at: start, value: "{}" });
   for (let rounds = 0; rounds < 3; rounds++) await run();
-  assert.ok(parts.has("history landing"));
+  assert.ok(parts.has("report landing"));
   assert.ok(!parts.has("rows"));
   dropped = true;
   await run();
-  assert.ok(!parts.has("history landing"));
-  assert.ok(parts.has("history teal") && parts.has("state") && parts.has("load"));
+  assert.ok(!parts.has("report landing"));
+  assert.ok(parts.has("report teal") && parts.has("state") && parts.has("load"));
   assert.deepEqual(
     status().machines.map((machine) => machine.name),
     ["teal", "greylag", "vault.quack.host"],
@@ -431,7 +466,7 @@ test("keeps the last good figures when a part fails, and asks again only when it
       });
     },
   });
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  for (let rounds = 0; rounds < 4; rounds++) await run();
   const good = status();
 
   broken = true;
@@ -459,7 +494,7 @@ test("an answer in a shape we do not know fails its part alone", async () => {
         : Response.json({ status: "ok" });
     },
   });
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  for (let rounds = 0; rounds < 4; rounds++) await run();
   const good = status();
 
   broken = /uptime-monitors\?/;
@@ -470,10 +505,11 @@ test("an answer in a shape we do not know fails its part alone", async () => {
   broken = /\/downtimes/;
   wait(10 * minute);
   await run();
+  await run();
   const checks = (from: ServiceStatus) => from.machines.map((machine) => machine.checks);
   assert.deepEqual(checks(status()), checks(good), "the last good histories stay");
   assert.ok(status().updated.state! > good.updated.state!, "and the states go on being checked");
-  assert.match(lines[1]!, /^history of teal: HetrixTools: undefined is not a time in seconds$/);
+  assert.match(lines[1]!, /^report of teal: HetrixTools: undefined is not a time in seconds$/);
 });
 
 test("a machine down for over a day, which New Relic no longer has, keeps its checks and its last load", async () => {
@@ -489,12 +525,12 @@ test("a machine down for over a day, which New Relic no longer has, keeps its ch
       return Response.json(body);
     },
   });
-  for (let rounds = 0; rounds < 3; rounds++) await run();
+  for (let rounds = 0; rounds < 4; rounds++) await run();
   const before = status().machines[1]!;
 
   silent = true;
   wait(day);
-  await run();
+  for (let rounds = 0; rounds < 12; rounds++) await run();
   const [teal, greylag, ...sites] = status().machines;
   assert.equal(greylag!.name, "greylag");
   assert.deepEqual(greylag!.checks.map((check) => check.name), ["Wings", "SFTP"]);
@@ -509,6 +545,7 @@ test("speaks HTTP as a browser on status.quack.host needs", async () => {
   assert.equal(early.headers.get("retry-after"), "60");
 
   const { run, answer } = tally();
+  await run();
   await run();
   const db = holding(answer());
   const response = await ask(db);
@@ -553,12 +590,12 @@ test("keeps its figures in D1, and the function reads the answer from there", as
   const { results } = await db.prepare("SELECT part FROM figures ORDER BY part").all<{ part: string }>();
   assert.deepEqual(
     results.map((row) => row.part),
-    ["history landing", "history sftp", "history teal", "history vault", "history wings", "load", "state"],
+    ["load", "report landing", "report sftp", "report teal", "report vault", "report wings", "state"],
   );
 
   dropped = true;
   await run();
-  assert.equal((await db.prepare("SELECT count(*) AS n FROM figures WHERE part = 'history landing'").first("n")), 0);
+  assert.equal((await db.prepare("SELECT count(*) AS n FROM figures WHERE part = 'report landing'").first("n")), 0);
   assert.equal((await db.prepare("SELECT count(*) AS n FROM answer").first("n")), 1, "one answer, put in place");
   assert.equal(((await (await ask(db)).json()) as ServiceStatus).machines.length, 3);
 

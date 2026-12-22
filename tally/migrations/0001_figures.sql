@@ -1,4 +1,4 @@
--- The tally's memory between rounds, one row for each part: `state`, `load` and `history <check id>` (see round.ts).
+-- The tally's memory between rounds, one row for each part: `state`, `load` and `report <check id>` (see round.ts).
 -- Times are in seconds.
 CREATE TABLE figures (
   part TEXT PRIMARY KEY,

@@ -85,13 +85,8 @@ function lastDays(now: number) {
  * A machine's last 30 days, each with its worst check's uptime; null on a day HetrixTools has no figures for, as before
  * a check was made or while it was not checking.
  */
-export function thirtyDays(machine: Machine, now: number): Day[] {
-  const known = new Map<string, number>();
-  for (const { date, uptime } of machine.checks.flatMap((check) => check.days)) {
-    if (uptime !== null) known.set(date, Math.min(uptime, known.get(date) ?? 100));
-  }
-  return lastDays(now).map((date) => ({ date, uptime: known.get(date) ?? null }));
-}
+export const thirtyDays = (machine: Machine, now: number): Day[] =>
+  lastDays(now).map((date) => ({ date, uptime: worst(machine.checks.map((check) => check.days[date] ?? null)) }));
 
 /** How many times a machine was out on a day, planned work not counted. */
 export const outagesOn = (machine: Machine, date: string) =>

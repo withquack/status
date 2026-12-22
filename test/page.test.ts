@@ -22,12 +22,23 @@ const text = (html: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const days = (uptime: Record<string, number> = {}, count = 30) =>
-  Array.from({ length: count }, (_, index) => {
-    const date = new Date(now - (count - 1 - index) * 1440 * minute).toISOString().slice(0, 10);
-    return { date, uptime: uptime[date] ?? 100, outages: 0, response: { new_york: 20 + index, frankfurt: 90 } };
-  });
-const check = (name: string, extra: Partial<Check> = {}): Check => ({ name, state: "up", since: "2026-11-01T00:00:00Z", uptime: 100, days: days(), outages: [], ...extra });
+const days = (uptime: Record<string, number> = {}, count = 30): Check["days"] =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, index) => {
+      const date = new Date(now - (count - 1 - index) * 1440 * minute).toISOString().slice(0, 10);
+      return [date, uptime[date] ?? 100];
+    }),
+  );
+const check = (name: string, extra: Partial<Check> = {}): Check => ({
+  name,
+  state: "up",
+  since: "2026-11-01T00:00:00Z",
+  uptime: 100,
+  days: days(),
+  answers: { new_york: 35, frankfurt: 90 },
+  outages: [],
+  ...extra,
+});
 const load: Load = {
   from: "2026-12-21T18:00:00Z",
   step: 600,
@@ -180,6 +191,11 @@ test("a day has its worst check's uptime, and its outages when it is read", () =
   assert.equal(text(readingOf(fresh, thirtyDays(fresh, now)[0]!, now).figure), "No figures");
   assert.match(text(pageOf(answer([fresh]), reader).rows[0]!.words.uptime!), /^100% since December 20$/);
   assert.equal(text(readingOf(fresh, { date: "2025-12-30", uptime: null }, now).date), "December 30, 2025");
+  // Nor does a machine just added claim a month without outages.
+  const outages = (checks: Check[]) => text(pageOf(answer([{ ...machine, checks }]), reader).rows[0]!.words.outages!);
+  assert.match(outages([check("Wings")]), /30 days None\.$/);
+  assert.match(outages(fresh.checks), /30 days None since December 20\.$/);
+  assert.match(outages([check("Wings", { days: {} })]), /30 days No figures yet\.$/);
 });
 
 test("a row says since when, and what is known once the checks have stopped", () => {
@@ -280,6 +296,24 @@ test("the page is sent whole with its figures, and as it was built when they do 
       assert.equal(response.headers.get("etag"), null, name);
     }),
   );
+});
+
+test("a page filled in once serves the rest of its minute, until the figures change", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const writtenAt = async (figures: ServiceStatus) => {
+    const response = await onRequestGet({
+      request: new Request("https://status.quack.host/"),
+      env: { TALLY: { prepare: () => ({ first: async () => JSON.stringify(figures) }) } },
+      next: async () => new Response(built, { headers: { "content-type": "text/html; charset=utf-8" } }),
+    } as never);
+    return (Number(/data-written="(\d+)"/.exec(await response.text())![1]) - now) / 1000;
+  };
+  assert.equal(await writtenAt(states.up), 0);
+  t.mock.timers.setTime(now + 50_000);
+  assert.equal(await writtenAt(states.up), 0);
+  assert.equal(await writtenAt(states["one machine down"]), 50);
+  t.mock.timers.setTime(now + 61_000);
+  assert.equal(await writtenAt(states["one machine down"]), 61);
 });
 
 test("the page starts before D1 has answered", async () => {
