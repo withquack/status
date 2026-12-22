@@ -16,11 +16,13 @@ import { site } from "../data/site";
 
 /**
  * land's layout (src/layouts/layout.astro there), with the footer copied
- * from land, so the page reads as it does on quack.host. Two things
+ * from land, so the page reads as it does on quack.host. Three things
  * differ. The navbar is this site's own (components/navbar.astro): its
- * left says Service Status, and its right flies home to quack.host. And
- * this site has no sitemap: it is one page, which the footer of every page
- * on quack.host links to.
+ * left says Service Status, and its right flies home to quack.host. This
+ * site has no sitemap: it is one page, which the footer of every page on
+ * quack.host links to. And the page is drawn as it arrives: opened to see
+ * whether something is down, it waits for neither its end nor its fonts
+ * (design.md, under Behavior).
  */
 interface Props {
   /** Page name. The browser title becomes "QuackHost / {title}". */
@@ -47,8 +49,35 @@ const socialCard = new URL("/cards/quack-host.png", Astro.site);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
+    {/*
+     * For a minute after the site is published, Cloudflare can send a page
+     * from one machine and answer 404 for its stylesheet or its script from
+     * another, which hasn't got them yet. The page then asks for itself
+     * again, at once, then after one second and after two. Until it has its
+     * style it is blank, as a slow page is, and after the last try it is
+     * shown as it is. How often it has tried goes with its place in the
+     * browser's history, so nothing is stored.
+     *
+     * The browser opens a page asked for again where it stood, which for a
+     * blank one is the top, and does so just after it has loaded: only then
+     * is a link to a machine's row, or to a section, followed once more.
+     */}
     <script is:inline>
       document.documentElement.classList.add("js");
+      {
+        const tries = history.state?.tries ?? 0;
+        let again = false;
+        addEventListener("error", ({ target }) => {
+          if (again || tries > 2 || !target.matches?.('[rel=stylesheet][href^="/_astro/"], script[src^="/_astro/"]')) return;
+          again = true;
+          history.replaceState({ tries: tries + 1 }, "");
+          document.documentElement.hidden = target.rel === "stylesheet";
+          setTimeout(() => location.reload(), tries * 1000);
+        }, true);
+        addEventListener("load", () => {
+          if (tries && !again && location.hash) setTimeout(() => scrollY || location.replace(location.hash));
+        });
+      }
     </script>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
