@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { getPlatformProxy } from "wrangler";
 import { onRequest } from "../functions/api/service-status.ts";
+import { onRequest as onUp } from "../functions/up.ts";
 import { hetrixtools, labelOf } from "../tally/hetrixtools.ts";
 import { d1, type Env } from "../tally/index.ts";
 import { loads, newrelic, step } from "../tally/newrelic.ts";
@@ -675,6 +676,23 @@ test("speaks HTTP as a browser on status.quack.host needs", async () => {
   const post = await ask(db, { method: "POST" });
   assert.equal(post.status, 405);
   assert.equal(post.headers.get("allow"), "GET, HEAD");
+});
+
+test("says at /up whether the figures still come", async () => {
+  const up = async (answer: Answer | null) => {
+    const response = await onUp({ env: { TALLY: holding(answer) } } as unknown as Parameters<typeof onUp>[0]);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return [response.status, await response.text()];
+  };
+  assert.deepEqual(await up(null), [503, "no figures yet\n"]);
+  const { run, answer, status } = tally();
+  await run();
+  assert.deepEqual(await up(answer()), [200, "up\n"]);
+  // A machine being down is not the page's fault, and is told by its own check; the tally having stopped is.
+  assert.ok(status().machines.some((machine) => machine.state === "down"));
+  const old = status();
+  old.updated.state = new Date(Date.now() - 6 * minute * 1000).toISOString();
+  assert.deepEqual(await up({ etag: "", body: JSON.stringify(old) }), [503, `no figures since ${old.updated.state}\n`]);
 });
 
 test("keeps its figures in D1, and the function reads the answer from there", async (t) => {

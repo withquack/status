@@ -25,7 +25,7 @@ export const onRequest: PagesFunction<Pick<Env, "TALLY">> = async ({ request, en
   return new Response(request.method === "HEAD" ? null : answer.body, { headers });
 };
 
-function plain(status: number, text: string, headers: Record<string, string> = {}) {
+export function plain(status: number, text: string, headers: Record<string, string> = {}) {
   return new Response(text, {
     status,
     headers: {
