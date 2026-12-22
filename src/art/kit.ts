@@ -727,22 +727,24 @@ export function container(
 export function longship(
   scene: Scene,
   at: Vec,
-  options: { facing?: Facing; crew?: (deck: Vec) => void } = {},
+  options: { facing?: Facing; crew?: (deck: Vec) => void; /** Units of deck it has more. */ longer?: number } = {},
 ) {
   const pen = place(scene, at, options.facing);
+  const more = options.longer ?? 0;
   const hull: Shade = {
     top: wood.top,
     left: darkWood.left,
     right: darkWood.right,
   };
-  const shields = ["#fa4d56", "#f1c21b", "#4589ff", "#f1c21b", "#fa4d56"];
+  const colors = ["#fa4d56", "#f1c21b", "#4589ff", "#f1c21b"];
+  const shields = Array.from({ length: 5 + Math.floor(more / 2.4) }, (_, index) => colors[index % 4]);
 
   pen
-    .top([6, 2, 0], 1.2, 15, "#a6c8ff", 0.55) // wash along the near side
+    .top([6, 2, 0], 1.2, 15 + more, "#a6c8ff", 0.55) // wash along the near side
     .box([2.5, -1, 6], [1, 1, 1], darkWood) // stern post, curling back
     .box([2.5, 0, 0], [1, 1, 7], darkWood)
     .box([1, 1, 0], [4, 2, 3], hull) // stern
-    .box([0, 3, 0], [6, 13, 3], hull); // hull
+    .box([0, 3, 0], [6, 13 + more, 3], hull); // hull
   shields.forEach((color, index) => {
     pen.side([6, 4.1 + index * 2.4, 0.7], 1.7, 1.7, color);
   });
@@ -757,12 +759,12 @@ export function longship(
   options.crew?.(pen.spot([1, 5.6, 3]));
 
   pen
-    .box([1, 16, 0], [4, 2, 3], hull) // bow
-    .top([0.6, 18, 0], 4.8, 1.2, "#a6c8ff", 0.55) // bow wave
-    .box([2.5, 18, 0], [1, 1, 8.5], darkWood) // prow
-    .box([2.5, 19, 7], [1, 1.5, 1.5], darkWood) // and its dragon's head
-    .side([3.5, 19.6, 7.8], 0.5, 0.5, gold.top);
-  torch(scene, pen.spot([2.5, 15, 3]));
+    .box([1, 16 + more, 0], [4, 2, 3], hull) // bow
+    .top([0.6, 18 + more, 0], 4.8, 1.2, "#a6c8ff", 0.55) // bow wave
+    .box([2.5, 18 + more, 0], [1, 1, 8.5], darkWood) // prow
+    .box([2.5, 19 + more, 7], [1, 1.5, 1.5], darkWood) // and its dragon's head
+    .side([3.5, 19.6 + more, 7.8], 0.5, 0.5, gold.top);
+  torch(scene, pen.spot([2.5, 15 + more, 3]));
 }
 
 /**
@@ -1220,4 +1222,48 @@ export function door(scene: Scene, [x, y, z]: Vec, how: boolean | "open" = false
         .patchLeft([x + 7.3, y + 0.5, z + height + 0.45], 0.4, 0.4, "#161616");
     }
   }
+}
+
+/**
+ * A game, as a cartridge: what a server's rack plays. Five wide and five
+ * tall, its label toward the viewer's left; in a rack or a chest, as much of
+ * it stands out as `shows` says.
+ */
+export function cartridge(scene: Scene, [x, y, z]: Vec, paint: "blue" | "orange", shows = 5.4) {
+  const shade: Shade = paints[paint];
+  const foot = 5.4 - shows;
+  if (!foot) scene.box([x + 0.7, y + 0.3, z], [3.6, 0.8, 0.7], gold); // its contacts
+  const from = Math.max(foot, 0.7);
+  scene
+    .box([x, y, z + from - foot], [5, 1.5, 4.7 - from], shade)
+    .box([x + 0.5, y, z + 4.7 - foot], [4, 1.5, 0.7], shade); // its shoulders, a step in
+  const label = Math.max(from + 0.3, 1.4);
+  scene
+    .patchLeft([x + 0.8, y + 1.5, z + label - foot], 3.4, 4.2 - label, paper.top) // its label
+    .patchLeft([x + 0.8, y + 1.5, z + 3.5 - foot], 3.4, 0.7, paints[paint].rib);
+}
+
+/** A cottage on 8 by 8 units of ground of its own, smaller than `house`: what one friend built. */
+export function cottage(scene: Scene, [x, y, z]: Vec) {
+  const wall: Shade = { top: "#f2e3c6", left: "#e8d5b0", right: "#c9b48a" };
+  scene
+    .box([x + 1.2, y + 1.2, z], [5.6, 5.6, 4], wall)
+    .patchLeft([x + 3.2, y + 6.8, z], 1.6, 2.8, darkWood.left) // door
+    .glows(() => scene.patchRight([x + 6.8, y + 3, z + 1.3], 2, 1.6, "#82cfff"), lampOn.left) // window
+    .light([x + 7.4, y + 4, z + 2.2], lamplight, 4)
+    .box([x + 0.5, y + 0.5, z + 4], [7, 7, 1.2], red) // roof, in three steps
+    .box([x + 1.8, y + 1.8, z + 5.2], [4.4, 4.4, 1.2], red)
+    .box([x + 3, y + 3, z + 6.4], [2, 2, 1.2], red);
+}
+
+/** Blocks of lawn cut out of the ground, `wide` by `deep`, anywhere in the air: `ground` lays them only on the grid. */
+export function turf(scene: Scene, [x, y, z]: Vec, wide: number, deep: number) {
+  for (let row = 0; row < deep; row++)
+    for (let column = 0; column < wide; column++) {
+      const at: Vec = [x + column * BLOCK, y + row * BLOCK, z];
+      const kind = (column + row) % 2 ? kinds.grassDark : kinds.grass;
+      scene
+        .box(at, [BLOCK, BLOCK, BLOCK], kind, { outlined: true })
+        .box([at[0], at[1], z + BLOCK - 1], [BLOCK, BLOCK, 1], { ...kind.lip, top: kind.top }, { outlined: true });
+    }
 }

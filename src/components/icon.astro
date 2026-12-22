@@ -1,13 +1,15 @@
 ---
 // Copied from land (src/components/icon.astro) by land.mjs. Change it there, then run `node land.mjs`.
-import type { SvgComponent } from "astro/types";
-
 /**
- * An interface icon from src/icons. The drawings are from IBM's Carbon
- * icon set (Apache License 2.0), copied unchanged; to add one, save its
- * 32px SVG into src/icons under Carbon's file name. The exception is
- * "arrow", which is QuackHost's own: drawn square by square on a grid, with
- * hard edges, like the goose on the account button.
+ * An interface icon from src/icons. Every one is QuackHost's own, drawn
+ * square by square on a grid with hard edges, like the goose on the account
+ * button: the arrow on a grid of 20, the others on 16, each square 2 across.
+ * To add one, draw it the same way; no icon set's drawings are copied in, so
+ * none comes with a license that asks something of us.
+ *
+ * An icon is drawn at a size where its squares stay whole: its grid's own,
+ * or twice it, in the middle of the box asked for. A 16 one asked for at
+ * 20px is drawn at 16px with 2px around it, and its box stays 20px.
  *
  * Icons take the current text color and are hidden from screen readers,
  * so always pair one with visible text or an aria-label on its parent.
@@ -15,29 +17,37 @@ import type { SvgComponent } from "astro/types";
 interface Props {
   /** File name in src/icons, without ".svg". */
   name: string;
-  /** Rendered size in pixels. Carbon's sizes are 16, 20, 24 and 32. */
+  /** The box's size in pixels. */
   size?: 16 | 20 | 24 | 32;
   class?: string;
 }
 
-const icons = import.meta.glob<{ default: SvgComponent }>("../icons/*.svg", {
+const files = import.meta.glob<string>("../icons/*.svg", {
+  query: "?raw",
+  import: "default",
   eager: true,
 });
 
 const { name, size = 20, class: className } = Astro.props;
-const Svg = icons[`../icons/${name}.svg`]?.default;
+const file = files[`../icons/${name}.svg`];
 
-if (!Svg) {
+if (!file) {
   throw new Error(`Icon "${name}" was not found in src/icons.`);
 }
+
+const grid = Number(file.match(/viewBox="0 0 (\d+)/)?.[1] ?? 16);
+const box = size >= grid ? size / Math.floor(size / grid) : grid;
+const at = (grid - box) / 2;
+const drawing = file.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, "");
 ---
 
-<Svg
+<svg
+  viewBox={`${at} ${at} ${box} ${box}`}
   width={size}
   height={size}
   fill="currentColor"
+  shape-rendering="crispEdges"
   aria-hidden="true"
-  class={["shrink-0", name === "arrow" && "pixel-arrow", className]
-    .filter(Boolean)
-    .join(" ")}
+  class={["shrink-0 pixel-arrow", className].filter(Boolean).join(" ")}
+  set:html={drawing}
 />

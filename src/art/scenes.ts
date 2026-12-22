@@ -7,10 +7,12 @@ import {
   barrier,
   bubble,
   campfire,
+  cartridge,
   chest,
   coins,
   cone,
   container,
+  cottage,
   countdown,
   crane,
   desk,
@@ -44,6 +46,7 @@ import {
   torch,
   treasure,
   tree,
+  turf,
   zzz,
   type Facing,
 } from "./kit";
@@ -762,6 +765,98 @@ function restored(): Scene {
   return scene;
 }
 
+/**
+ * One place being put back, on the server's own island: the square of ground
+ * it stands on is missing, as Minecraft keeps its world in squares, each
+ * whole in itself, and all the rest is as it was. The rack is dark meanwhile.
+ * It says the same whether the place comes from a backup or an undo.
+ */
+function gap(): Scene {
+  const blocks = isle();
+  for (const x of [2, 3]) for (const y of [3, 4]) {
+    blocks.delete(`${x},${y},0`);
+    blocks.set(`${x},${y},-1`, kinds.dirt);
+  }
+  const scene = new Scene().blocks(blocks);
+  const top = topOf();
+  rack(scene, rackAt, 3, "off");
+  flower(scene, [5.5, 5.5, top], "yellow");
+  flower(scene, [21.5, 13.2, top], "pink");
+  torch(scene, torchAt, 8);
+  return scene;
+}
+
+/** Where the square hangs as it sets out, over the far side of the island, and right over where it goes. */
+const [high, home]: [Vec, Vec] = [
+  [17, 6.5, topOf() + 3.4],
+  [8, 12, topOf() + 0.6],
+];
+
+/** The goose with a square of ground and the cottage on it, `share` of the way home, from 0 to 1. */
+function lower(scene: Scene, share: number): Scene {
+  const [x, y, z] = high.map((from, axis) => from + (home[axis] - from) * share);
+  turf(scene, [x, y, z], 2, 2);
+  cottage(scene, [x, y, z + BLOCK]);
+  goose(scene, [x + 2, y - 1, z + BLOCK + 6], { pose: "flying" });
+  return scene;
+}
+
+/** One place being put back: half of the way home, for where nobody says how far it has got. */
+const placing = (): Scene => lower(gap(), 0.5);
+
+/** The goose and the square alone, as they set out, to lay over `gap` and move as far as it has got (`travels`). */
+const placer = (): Scene => lower(new Scene(), 0).within(gap());
+
+/** Put back: the cottage stands where it stood, the rest as it was, and the rack is lit. */
+function placed(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, rackAt, 3);
+  flower(scene, [5.5, 5.5, top], "yellow");
+  goose(scene, [16.8, 0, top]);
+  cottage(scene, [8, 12, top]);
+  flower(scene, [21.5, 13.2, top], "pink");
+  torch(scene, torchAt, 8);
+  return scene;
+}
+
+/** The slot in the top of a rack of three units, for its game. */
+const slot: Vec = [rackAt[0] + 0.5, rackAt[1] + 1.4, rackAt[2] + 9];
+
+/**
+ * Another game: the server's rack stays as it is, and a crane lowers the new
+ * game into it, a cartridge. The one it ran is kept, whole, in a chest.
+ */
+function changing(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, rackAt, 3, "off");
+  scene.patchTop(slot, 5, 1.5, "#161616");
+  crane(scene, [17.5, 2.4, top], {
+    height: 13,
+    reach: 7.2,
+    drop: 0.6,
+    load: ([x, y]) => cartridge(scene, [x - 2.5, y - 0.8, top + 9], "orange", 3.4),
+  });
+  goose(scene, gooseAt, { facing: "right", wears: "hardHat" });
+  torch(scene, torchAt, 8);
+  openChest(scene, [13.2, 14.8, top], false);
+  cartridge(scene, [13.7, 16.1, top + 3], "blue", 3.2);
+  return scene;
+}
+
+/** Changed: the new game is in the rack and the one before it in its chest. No torch, as the server is stopped until it is started. */
+function changed(): Scene {
+  const scene = new Scene().blocks(isle());
+  const top = topOf();
+  rack(scene, rackAt, 3, "off");
+  cartridge(scene, slot, "orange", 2.4);
+  goose(scene, gooseAt, { facing: "right", wears: "headset" });
+  openChest(scene, [13.2, 14.8, top], false);
+  cartridge(scene, [13.7, 16.1, top + 3], "blue", 3.2);
+  return scene;
+}
+
 /* ------------------------------------------------------------------ */
 /* Moments: the account                                                */
 /* ------------------------------------------------------------------ */
@@ -1074,6 +1169,12 @@ const moments = framed(
     isles,
     bringer,
     restored,
+    placing,
+    gap,
+    placer,
+    placed,
+    changing,
+    changed,
     login,
     guarded,
     email,
@@ -1125,6 +1226,10 @@ export const travels: Partial<Record<SceneName, { x: number; y: number }>> = {
     x: x / cards.frame.width,
     y: y / cards.frame.height,
   }))(onScreen([setDown[0] - lifted[0], setDown[1] - lifted[1], 0])),
+  placer: (([x, y]) => ({
+    x: x / cards.frame.width,
+    y: y / cards.frame.height,
+  }))(onScreen(home.map((to, axis) => to - high[axis]) as Vec)),
 };
 
 /**

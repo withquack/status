@@ -111,7 +111,7 @@ export const repositories = {
 } satisfies Record<string, Card>;
 
 /** A picture's paths by day, unwrapped, and the box they are drawn in: a card is drawn once, so it cannot know the hour. */
-const inner = (art: Art) => {
+export const inner = (art: Art) => {
   const box = art.svg.match(/viewBox="([^"]+)"/)![1].split(" ").map(Number);
   const body = (art.svg.match(/<path[^>]*>/g) ?? []).filter((path) => !path.includes("display=")).join("");
   return { box, body };
@@ -123,7 +123,7 @@ const inner = (art: Art) => {
  * alone on a card, it has no neighbors to keep in step with, and is drawn
  * as large as the card lets it be.
  */
-function trimmed(art: Art, padding = 4): Art {
+export function trimmed(art: Art, padding = 4): Art {
   const { body } = inner(art);
   const xs: number[] = [];
   const ys: number[] = [];
@@ -177,14 +177,17 @@ function mark(mascot: string, x: number, y: number, size: number) {
  * still holds them.
  */
 export function draw(card: Card, mascot: string, frame: Frame = linkCard): string {
+  // Each picture cut to its drawing. Scenes that share a frame are drawn
+  // standing on its bottom edge, so cut, they still stand on one line.
+  return drawn(card.pictures.map((name) => trimmed(scenes[name]())), card.ground, mascot, frame);
+}
+
+/** The same, from pictures that are no scenes, as a place in someone's world (world.ts) is. */
+export function drawn(arts: Art[], ground: string, mascot: string, frame: Frame = linkCard): string {
   const { width, height } = frame;
   const margin = Math.round(height * 0.1);
   const markSize = Math.round(height * 0.1);
   const corner = mark(mascot, margin, margin, markSize);
-
-  // Each picture cut to its drawing. Scenes that share a frame are drawn
-  // standing on its bottom edge, so cut, they still stand on one line.
-  const arts = card.pictures.map((name) => trimmed(scenes[name]()));
   const gaps = Math.round(width * 0.04) * (arts.length - 1);
   const row = {
     width: arts.reduce((sum, art) => sum + art.width, 0),
@@ -222,7 +225,7 @@ export function draw(card: Card, mascot: string, frame: Frame = linkCard): strin
     })
     .join("");
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${card.ground}"/>${placed}${corner.svg}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="${width}" height="${height}" fill="${ground}"/>${placed}${corner.svg}</svg>`;
 }
 
 /** A card as a PNG, which every service that shows one can read. */

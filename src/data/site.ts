@@ -75,10 +75,10 @@ export const goose = {
 /**
  * The link cards quack.host's pages name in their head (og:image), drawn
  * from src/art/cards.ts when the site is built, at /cards/<name>.png. The
- * hardware page has its own picture, and so its own card; every other page
- * takes the site's, the island.
+ * hardware page has its own picture, and so its own card, and /island/ the
+ * example it shows; every other page takes the site's, the island.
  */
-export const linkCards = ["quack-host", "hardware"] as const;
+export const linkCards = ["quack-host", "hardware", "island"] as const;
 
 export type LinkCard = (typeof linkCards)[number];
 
@@ -111,6 +111,7 @@ export const footerNav: { title: string; items: NavItem[] }[] = [
     title: "Resources",
     items: [
       { label: "Guides & Tutorials", href: links.guides },
+      { label: "Your World as an Island", href: "https://quack.host/island/" },
       { label: "Service Status", href: links.status },
       { label: "Discord flock", href: links.discord },
       { label: "GitHub", href: links.github },

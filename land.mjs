@@ -31,7 +31,7 @@ const own = [
   // Written by design's machines.mjs, from the ledger.
   'data/machines.ts',
 ];
-// The icons only this site uses; the rest are land's.
+// The icons that are not land's: design's, copied by design.mjs.
 const ownIcons = ['search.svg'];
 // The pictures the layout, the logo, the link card and the QuackPlane drawing take from the site's root, and their
 // caching rules, with the security headers of every page.

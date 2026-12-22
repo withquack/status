@@ -564,7 +564,7 @@ html[data-theme="light"] main {
 }
 
 /*
- * The arrow is drawn on squares of 2px, and so are Service Status' place
+ * The icons are drawn on squares of 2px, and so are Service Status' place
  * tiles and the ping bars. On a display scaled to 125%, 175% or 225% that
  * is not a whole number of the screen's own pixels, so each square came
  * out a pixel wider or narrower, and differently in every place the
