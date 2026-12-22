@@ -8,7 +8,6 @@ import Section from "../components/section.astro";
 import StatusList from "../components/status-list.astro";
 import { planeFeatures, type PlaneFeature } from "../data/plane";
 import { links } from "../data/site";
-import { statusPage } from "../data/status";
 
 /*
  * Whether we are up: every machine, with its figures from the tally,
@@ -54,14 +53,15 @@ const next = [
 /*
  * The table, as the terms' tables and design's Table draw it: a hairline
  * above each row and one under the last. Each is the row's own, and the
- * row gives that pixel back from its padding, so every row is a whole
- * multiple of 4px tall and at 125% each line falls on a whole screen pixel.
+ * row gives it back from its padding, as thick as the screen draws it
+ * (pt-line-6, global.css), so every row is a whole multiple of 4px tall and
+ * at 125% each line falls on a whole screen pixel.
  * The borders are separate, since a collapsed one is split between two
  * rows. On a phone a row is a block and draws its own lines; from 672px,
  * where it is a table row, its cells draw them.
  */
 const cell =
-  "md:table-cell md:border-t md:border-subtle md:px-6 md:pb-6 md:pt-[calc(1.5rem-1px)] md:align-top md:in-[tr:last-child]:border-b md:in-[tr:last-child]:pb-[calc(1.5rem-1px)]";
+  "md:table-cell md:border-t md:border-subtle md:px-6 md:pb-6 md:pt-line-6 md:align-top md:in-[tr:last-child]:border-b md:in-[tr:last-child]:pb-line-6";
 ---
 
 <Layout
@@ -86,7 +86,7 @@ const cell =
             <!--answer--><noscript>We can't tell right now.</noscript><!--/answer-->
           </p>
           <p data-part="checked" class="mt-2 text-pretty text-secondary">
-            <!--checked--><noscript>The figures did not arrive. <a href={statusPage} class="link">HetrixTools' own page</a> has them too.</noscript><!--/checked-->
+            <!--checked--><noscript>The figures did not arrive. <a href="/" class="link">Ask for them again</a>.</noscript><!--/checked-->
           </p>
         </div>
         <div data-part="notice" class="flow-root"><!--notice--><!--/notice--></div>
@@ -122,7 +122,7 @@ const cell =
       </thead>
       <tbody>
         {next.map((item, index) => (
-          <tr class="block border-t border-subtle bg-layer px-4 pb-5 pt-[calc(1.25rem-1px)] last:border-b last:pb-[calc(1.25rem-1px)] md:table-row md:border-0 md:p-0">
+          <tr class="block border-t border-subtle bg-layer px-4 pb-5 pt-line-5 last:border-b last:pb-line-5 md:table-row md:border-0 md:p-0">
             <th scope="row" class:list={[cell, "block type-heading-02"]}>
               {index + 1}. {item.where}
             </th>

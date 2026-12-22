@@ -18,7 +18,7 @@ export const statusApi = "/api/service-status";
  * HetrixTools' own status page: the way in when the figures do not arrive.
  * To move to uptime.quack.host (design's plan for Service Status, step 8).
  */
-export const statusPage = "https://wl.hetrixtools.com/r/e8b1f3172d6e054d8bf49a3e03ed5358/";
+export const statusPage = "https://hetrixtools.com/r/e8b1f3172d6e054d8bf49a3e03ed5358/";
 
 /** The id a machine's row has on the page, so status.quack.host/#teal opens teal. */
 export const rowId = (name: string) => name.toLowerCase().replace(/[^a-z0-9.-]+/g, "-");

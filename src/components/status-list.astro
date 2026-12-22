@@ -18,6 +18,8 @@ import { levels } from "./status-page";
 ---
 
 <div data-status>
+  <!-- For whoever moves by headings: a row's own, once it is open, are a level under it. -->
+  <h2 class="sr-only">Machines and sites</h2>
   <script is:inline>
     // One screen pixel in CSS pixels, for the day bars, before they are first drawn; again when the page is zoomed or
     // moved to a screen of another scale.
@@ -46,7 +48,7 @@ import { levels } from "./status-page";
   </div>
 
   <div data-list="used" class="mt-6 in-[.js]:mt-2"><!--used--><!--/used--></div>
-  <p data-none aria-live="polite" class="mt-4 text-secondary empty:hidden"></p>
+  <p data-none aria-live="polite" class="mt-4 text-secondary empty:mt-0"></p>
   <!-- How a row's days are read by keys, said with the row alone and once scripts run (status-live.ts), and the day that is. -->
   <p id="days-keys" hidden>The left and right arrow keys read its days.</p>
   <p data-said aria-live="polite" class="sr-only"></p>
@@ -61,7 +63,7 @@ import { levels } from "./status-page";
   </section>
   <script is:inline>
     (function () {
-      // A page sent without its figures keeps the list's room: the rows are still to come.
+      // A page sent without its figures keeps the list's room until the rows have come (status-live.ts).
       if (!document.querySelector("[data-machine]")) document.querySelector("[data-status]").style.minHeight = "100vh";
       // A row named in the address is open from the first frame.
       try {
@@ -152,15 +154,16 @@ import { levels } from "./status-page";
   /*
    * Lines only between the rows that show: the list's own edges are its
    * fill, as a surface's are. A row with a showing row above it has the
-   * line at its top and gives its pixel back from its padding, so it stays
-   * 116px; a row the search does not find is not shown.
+   * line at its top and gives it back from its padding, as thick as the
+   * screen draws it, so it stays 116px; a row the search does not find is
+   * not shown.
    */
   [data-list] > :global(details:not([data-unmatched]) ~ details) {
     border-top: 1px solid var(--border-color-subtle);
   }
 
   [data-list] > :global(details:not([data-unmatched]) ~ details > summary) {
-    padding-top: calc(1rem - 1px);
+    padding-top: calc(1rem - var(--hairline));
   }
 
   [data-list] > :global(details[data-unmatched]) {

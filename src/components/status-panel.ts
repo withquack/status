@@ -18,17 +18,18 @@ const heading = (title: string) => `<h3 class="type-heading-01">${title}</h3>`;
 
 /**
  * As Table in design: the header row on Layer 02, a hairline above every
- * row and under the last, each row a whole multiple of 4px tall. The table
+ * row and under the last, given back from the row's padding as thick as the
+ * screen draws it, so each row is a whole multiple of 4px tall. The table
  * paints the header row's 44px itself: a row's own color is painted cell by
  * cell, and shows a seam where two of them meet between screen pixels.
  */
 function table(head: string[], rows: string[][]) {
   // 8px between two cells on the smallest phone, as design's Table, so two columns fit it.
   const sides = "px-4 max-[22rem]:not-first:pl-2 max-[22rem]:not-last:pr-2";
-  const cell = "pt-[calc(1rem-1px)] align-top font-normal whitespace-nowrap border-t border-subtle";
+  const cell = "pt-line-4 align-top font-normal whitespace-nowrap border-t border-subtle";
   const body = rows
     .map((row, index) => {
-      const pad = index === rows.length - 1 ? "border-b pb-[calc(1rem-1px)]" : "pb-4";
+      const pad = index === rows.length - 1 ? "border-b pb-line-4" : "pb-4";
       return `<tr>${row
         .map((value, column) =>
           column ? `<td class="${sides} ${cell} ${pad}">${value}</td>` : `<th scope="row" class="${sides} ${cell} ${pad}">${value}</th>`,
@@ -250,7 +251,9 @@ function chart(spec: Chart, reader: Reader) {
     .join("");
 
   // 20 + 4 + 20 for the name and the figures, 8 + 64 + 4 + 16 for the chart and its times: 136px. The scale's column
-  // is as wide on every chart, room for its longest figure, 500 KiB/s, so the four charts start at one line.
+  // is as wide on every chart, room for its longest figure, 500 KiB/s, so the four charts start at one line. The lines
+  // at the scale's top and at 0 are borders right outside those 64px: drawn on their edges with the rest, each would
+  // fall between two rows of the screen's pixels, and come out pale in both.
   return `<figure data-chart class="min-w-0">
     <figcaption>
       <span class="block type-heading-01">${spec.label}${spec.ended ? "" : `<span class="in-[.js]:hidden"> now</span>`}</span>
@@ -261,7 +264,8 @@ function chart(spec: Chart, reader: Reader) {
         <span>${spec.format(spec.top).replace(/\.0(?=\D)/, "")}</span><span>0</span>
       </div>
       <div data-plot class="relative h-16 cursor-crosshair touch-pan-y">
-        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2="${width}" y1="0" y2="0" stroke="#393939" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="${width}" y1="100" y2="100" stroke="#525252" stroke-width="1" vector-effect="non-scaling-stroke"/><g data-drawn></g></svg>
+        <span class="absolute inset-x-0 bottom-full border-t border-subtle"></span><span class="absolute inset-x-0 top-full border-t border-gray-70"></span>
+        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" aria-hidden="true"><g data-drawn></g></svg>
         <span data-marks hidden class="pointer-events-none absolute inset-0"><span data-mark class="absolute inset-y-0 w-px bg-gray-30"></span>${spec.series.map((series) => `<span data-mark class="absolute -ml-[3.5px] -mt-1 size-2" style="background:${series.color}"></span>`).join("")}</span>
       </div>
       <span></span>

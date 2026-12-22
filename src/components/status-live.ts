@@ -15,7 +15,7 @@
  * in, with the keyboard, the pointer or words they have marked, is left
  * alone until they are out of it.
  */
-import { statusApi, type ServiceStatus } from "../data/status";
+import { statusApi, type Load, type ServiceStatus } from "../data/status";
 import type { Picture } from "./status-answer";
 import { present, thirtyDays } from "./status-figures";
 import { fill, pageOf, readingOf, type Row } from "./status-page";
@@ -61,6 +61,8 @@ let lost = false;
 
 const reader = (): Reader => ({ now: Date.now() - ahead, utc: false });
 const machineOf = (row: HTMLElement) => status?.machines.find((machine) => machine.name === row.dataset.machine);
+/** The load a row's charts were written from: an earlier one than its machine has now, while that waits to be written. */
+const drawn = new WeakMap<HTMLElement, Load>();
 
 /* ---------------------------------------------------------------------
  * Writing what has changed
@@ -116,12 +118,13 @@ function write(key: string, html: string, old: HTMLElement, flows = false) {
     return;
   }
   const before = [...old.childNodes];
+  const room = old.style.minHeight;
   const tall = old.offsetHeight;
   const seen = flows && !(key === "notice" && said.get(key)) ? inSight() : [];
   old.innerHTML = html;
   if (flows && !document.hidden && old.offsetHeight < tall) old.style.minHeight = `${tall}px`;
   if (moved(seen)) {
-    old.style.minHeight = "";
+    old.style.minHeight = room;
     old.replaceChildren(...before);
     waits = true;
     return;
@@ -165,6 +168,17 @@ function arrange(rows: Row[], first: boolean) {
   }
 }
 
+/** A page sent without its figures kept the list a window's height (status-list.astro), which its rows seldom need. */
+function settle() {
+  const room = root.style.minHeight;
+  if (!room) return;
+  const seen = inSight();
+  root.style.minHeight = "";
+  if (!moved(seen)) return;
+  root.style.minHeight = room;
+  waits = true;
+}
+
 /** The picture of the state, once it has loaded, so the old one stands until then. It is in the hour the page opened in (art/night.astro). */
 async function paint(name: Picture) {
   if (name === picture) return;
@@ -179,22 +193,28 @@ async function paint(name: Picture) {
   if (picture === name) box.replaceChildren(next);
 }
 
+/** Whether something was down and nothing has said we are up since: work on it may come between, or asks that fail. */
+let awaited = picture === "down";
+
 function draw() {
   const first = !said.size;
   const page = pageOf(status, reader(), late);
   waits = false;
   // For whoever left the page open behind another to see when we are up again: its tab says so.
-  if (document.hidden && picture === "down" && page.picture === "up") document.title = `Up again: ${title}`;
+  if (document.hidden && awaited && page.picture === "up") document.title = `Up again: ${title}`;
+  if (page.picture === "down" || page.picture === "up") awaited = page.picture === "down";
   write("answer", page.answer, part("answer"));
   write("checked", page.checked, part("checked"));
   write("notice", page.notice, part("notice"), !first);
   void paint(page.picture);
   arrange(page.rows, first);
+  if (page.rows.length) settle();
   for (const row of page.rows) {
     const element = rowOf(row.name);
     if (!element) continue;
     for (const name of parts) write(`${row.name} ${name}`, row.words[name]!, part(name, element), element.open && flowing.includes(name));
-    ready(element);
+    // The charts' lines go with the figures and the scale beside them, so when those wait, they do.
+    if (said.get(`${row.name} load`) === row.words.load) ready(element);
   }
   find();
 }
@@ -235,13 +255,14 @@ async function ask() {
 
 /**
  * Every minute in view, as often as the tally fetches each state; the browser's cache asks with the last answer's ETag,
- * so an unchanged answer costs nothing. Out of view, every two minutes, and only while something is down.
+ * so an unchanged answer costs nothing. Out of view, every two minutes, and only from something being down until we are
+ * up again.
  *
  * In view, an ask that reached no one is made again at the next look, which costs no one anything: a computer that has
  * just woken says it is on a network a moment before it is.
  */
 function look() {
-  const wait = document.hidden ? (picture === "down" ? 2 * minute : Infinity) : lost ? 0 : minute;
+  const wait = document.hidden ? (awaited ? 2 * minute : Infinity) : lost ? 0 : minute;
   if (Date.now() - asked >= wait) void ask();
 }
 
@@ -301,7 +322,7 @@ function markDay(row: HTMLElement, at: number | null) {
 }
 
 function markMoment(row: HTMLElement, at: number | null) {
-  const load = machineOf(row)?.load;
+  const load = drawn.get(row);
   if (!load) return;
   const { now } = reader();
   chartsOf(load, now).forEach((spec, index) => {
@@ -337,6 +358,7 @@ function ready(row: HTMLElement) {
   one("summary", row).setAttribute("aria-describedby", "days-keys");
   const load = machineOf(row)?.load;
   if (!load) return;
+  drawn.set(row, load);
   chartsOf(load, reader().now).forEach((spec, index) => {
     const chart = all("[data-chart]", row)[index]!;
     one("[data-drawn]", chart).innerHTML = linesOf(spec);

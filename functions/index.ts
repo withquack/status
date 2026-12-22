@@ -67,13 +67,11 @@ function filled(built: string, figures: string | null) {
  * writes to (functions/api/service-status.ts).
  */
 async function kept(db: D1Database) {
-  const read = db
-    .withSession("first-unconstrained")
-    .prepare("SELECT body FROM answer WHERE id = 1")
-    .first<string>("body")
-    .catch((error: unknown) => {
-      console.error(error);
-      return null;
-    });
-  return Promise.race([read, new Promise<null>((done) => setTimeout(done, patience, null))]);
+  try {
+    const read = db.withSession("first-unconstrained").prepare("SELECT body FROM answer WHERE id = 1").first<string>("body");
+    return await Promise.race([read, new Promise<null>((done) => setTimeout(done, patience, null))]);
+  } catch (error) {
+    console.error(error);
+    return null;
+  }
 }

@@ -267,11 +267,11 @@ test("every number is on the line of what it counts", () => {
 test("the page is sent whole with its figures, and as it was built when they do not come", async (t) => {
   t.mock.method(console, "error", () => {});
   const headers = { "content-type": "text/html; charset=utf-8", etag: '"built"', "x-frame-options": "DENY" };
-  const get = async (first: () => Promise<unknown>, status = 200) => {
+  const get = async (TALLY: unknown, status = 200) => {
     let asked: Headers | null = null;
     const response = await onRequestGet({
       request: new Request("https://status.quack.host/", { headers: { "if-none-match": '"built"', "accept-language": "en" } }),
-      env: { TALLY: near({ first }) },
+      env: { TALLY },
       next: async (request: Request) => {
         asked = request.headers;
         return new Response(status === 200 ? built : null, { status, headers });
@@ -280,24 +280,31 @@ test("the page is sent whole with its figures, and as it was built when they do 
     return { response, page: await response.text(), asked: asked! as Headers };
   };
 
-  const whole = await get(async () => JSON.stringify({ ...states.up, updated: { ...states.up.updated, state: new Date().toISOString() } }));
+  const figures = JSON.stringify({ ...states.up, updated: { ...states.up.updated, state: new Date().toISOString() } });
+  const whole = await get(near({ first: async () => figures }));
   assert.equal(text(partOf(whole.page, "answer")), "Everything is up.");
   assert.equal(whole.response.headers.get("cache-control"), "no-cache");
   assert.equal(whole.response.headers.get("etag"), null);
   assert.equal(whole.response.headers.get("x-frame-options"), "DENY");
   // The file is asked for whole, whatever the browser has.
   assert.deepEqual([...whole.asked.keys()], ["accept-language"]);
-  assert.equal((await get(async () => null, 304)).response.status, 304);
+  assert.equal((await get(near({ first: async () => null }), 304)).response.status, 304);
 
-  const failures: Record<string, () => Promise<unknown>> = {
-    "no figures yet": async () => null,
-    "D1 refuses": async () => Promise.reject(new Error("D1_ERROR")),
-    "D1 does not answer": () => new Promise(() => {}),
-    "nonsense in D1": async () => "{",
+  const failures: Record<string, unknown> = {
+    "no figures yet": near({ first: async () => null }),
+    "D1 refuses": near({ first: async () => Promise.reject(new Error("D1_ERROR")) }),
+    "D1 refuses before it is asked": {
+      withSession() {
+        throw new Error("D1_ERROR");
+      },
+    },
+    "D1 does not answer": near({ first: () => new Promise(() => {}) }),
+    "nonsense in D1": near({ first: async () => "{" }),
+    "a deployment without D1": undefined,
   };
   await Promise.all(
-    Object.entries(failures).map(async ([name, first]) => {
-      const { response, page } = await get(first);
+    Object.entries(failures).map(async ([name, tally]) => {
+      const { response, page } = await get(tally);
       assert.equal(response.status, 200, name);
       assert.equal(page, built, name);
       assert.equal(response.headers.get("etag"), null, name);
