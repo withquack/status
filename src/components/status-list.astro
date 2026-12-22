@@ -19,8 +19,8 @@ import { levels } from "./status-page";
 
 <div data-status>
   <script is:inline>
-    // One screen pixel in CSS pixels, for the day bars in status-row.astro, before they are first drawn; again when
-    // the page is zoomed or moved to a screen of another scale.
+    // One screen pixel in CSS pixels, for the day bars, before they are first drawn; again when the page is zoomed or
+    // moved to a screen of another scale.
     (function measure() {
       document.documentElement.style.setProperty("--dp", 1 / devicePixelRatio + "px");
       matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener("change", measure, { once: true });
@@ -72,13 +72,16 @@ import { levels } from "./status-page";
   </script>
   <template data-of="row"><StatusRow /></template>
 
-  {/* In columns of their own width, not their words', so the font arriving moves none of them. */}
-  <p class="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 type-label-01 text-helper md:grid-cols-[repeat(4,7.5rem)]">
+  {/*
+    * What a day's bar says. In the columns of the days, so each is as wide as a day and stands under one, and the font
+    * arriving moves none of them.
+    */}
+  <p class="mt-4 grid grid-cols-[repeat(30,minmax(0,1fr))] items-center gap-x-(--gap) gap-y-2 px-4 type-label-01 text-helper">
     {levels.map(({ name, words }) => (
-      <span class="inline-flex items-center gap-2">
-        <span class="flex h-6 w-3"><i data-level={name} class="flex-1" /></span>
-        {words}
-      </span>
+      <>
+        <span class="flex h-6"><i data-level={name} class="flex-1" /></span>
+        <span class="col-span-14 pl-1.5 md:col-span-5">{words}</span>
+      </>
     ))}
   </p>
 </div>
@@ -95,14 +98,19 @@ import { levels } from "./status-page";
    * red, parted from the rest by the gap there is between two days, so it is
    * told by its shape as well as its color. A day with no figures is a line.
    * The one being read is lighter.
+   *
+   * The gap is 2px rounded to whole screen pixels, as 2px is 2.5 of them on
+   * a display scaled to 125%: so there is the same gap between any two days,
+   * and what is left over makes one of them a screen pixel wider than
+   * another here and there.
    */
   [data-status] {
     --gap: 2px;
   }
 
-  @supports (width: round(down, 1px, 1px)) {
+  @supports (width: round(2px, 1px)) {
     [data-status] {
-      --gap: max(var(--dp, 1px), round(nearest, 2px, var(--dp, 1px)));
+      --gap: max(var(--dp, 1px), round(2px, var(--dp, 1px)));
     }
   }
 

@@ -25,66 +25,33 @@ import Icon from "./icon.astro";
 
 <details id="%id%" data-machine="%name%" class="group bg-layer">
   <summary class="block cursor-pointer list-none px-4 pb-4 pt-4 transition-colors duration-70 ease-productive hover:bg-layer-hover focus-inset [&::-webkit-details-marker]:hidden">
-    <span data-lines class="block">
-      <span class="flex h-6 items-center gap-3">
-        <!-- The name, then where the machine is; when the line is short of room, that gives way first. -->
-        <span class="flex min-w-0 flex-1 items-baseline gap-2">
-          <span class="min-w-0 truncate type-heading-02">%name%</span>
-          <span data-where class="min-w-0 shrink-[100] truncate type-body-01 text-secondary">%city%<span class="max-md:hidden">%country%</span></span>
-        </span>
-        <span data-part="state" class="contents">%state%</span>
-        <Icon
-          name="chevron-down"
-          size={20}
-          class="transition-transform duration-110 ease-productive group-open:rotate-180"
-        />
+    <span class="flex h-6 items-center gap-3">
+      <!-- The name, then where the machine is; when the line is short of room, that gives way first. -->
+      <span class="flex min-w-0 flex-1 items-baseline gap-2">
+        <span class="min-w-0 truncate type-heading-02">%name%</span>
+        <span data-where class="min-w-0 shrink-[100] truncate type-body-01 text-secondary">%city%<span class="max-md:hidden">%country%</span></span>
       </span>
-      <span
-        data-part="days"
-        aria-hidden="true"
-        class="mt-2 grid h-6 touch-pan-y grid-cols-[repeat(30,minmax(0,1fr))]"
-      >%days%</span>
-      <span data-part="summary" class="sr-only">%summary%</span>
-      <span class="mt-2 flex h-5 justify-between gap-4 type-body-01 text-secondary">
-        <span data-part="since" class="truncate">%since%</span>
-        <span data-part="uptime" class="contents">%uptime%</span>
-      </span>
+      <span data-part="state" class="contents">%state%</span>
+      <Icon
+        name="chevron-down"
+        size={20}
+        class="transition-transform duration-110 ease-productive group-open:rotate-180"
+      />
+    </span>
+    <span
+      data-part="days"
+      aria-hidden="true"
+      class="mt-2 grid h-6 touch-pan-y grid-cols-[repeat(30,minmax(0,1fr))] gap-x-(--gap)"
+    >%days%</span>
+    <span data-part="summary" class="sr-only">%summary%</span>
+    <span class="mt-2 flex h-5 justify-between gap-4 type-body-01 text-secondary">
+      <span data-part="since" class="truncate">%since%</span>
+      <span data-part="uptime" class="contents">%uptime%</span>
     </span>
   </summary>
-  <div data-panel class="px-4 pb-8 pt-2">
+  <div class="px-4 pb-8 pt-2">
     <section data-part="outages">%outages%</section>
     <section data-part="answers" class="mt-8 empty:hidden">%answers%</section>
     <section data-part="load" class="mt-8 empty:hidden">%load%</section>
   </div>
 </details>
-
-<style>
-  /*
-   * The day bars, each the same number of screen pixels wide with the same
-   * gap between: 30 bars in a width that is not a multiple of 30 come out
-   * a pixel wider or narrower here and there, and a 2px gap is 2.5 screen
-   * pixels on a display scaled to 125%. So the gap is 2px rounded to whole
-   * screen pixels (--gap, and --dp, one of them, from status-list.astro), a
-   * bar is the room left rounded down to whole screen pixels, and the row's
-   * lines take the width of the 30 of them, which is at most 30 screen
-   * pixels short of the row's, so its name, state and figures still end
-   * where the bars do. The panel takes the same width, so its tables and
-   * charts end there too: it is as wide as the row, less its padding of 1rem
-   * a side, which it adds back.
-   */
-  [data-part="days"] {
-    column-gap: var(--gap);
-  }
-
-  @supports (width: round(down, 1px, 1px)) {
-    [data-lines] {
-      --bar: round(down, calc((100% - 29 * var(--gap)) / 30), var(--dp, 1px));
-      width: calc(30 * var(--bar) + 29 * var(--gap));
-    }
-
-    [data-panel] {
-      --bar: round(down, calc((100% - 2rem - 29 * var(--gap)) / 30), var(--dp, 1px));
-      width: calc(30 * var(--bar) + 29 * var(--gap) + 2rem);
-    }
-  }
-</style>
