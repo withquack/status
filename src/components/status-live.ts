@@ -34,6 +34,16 @@ const root = one("[data-status]");
 const pattern = one<HTMLTemplateElement>('template[data-of="row"]').innerHTML;
 const rowOf = (name: string) => one<HTMLDetailsElement>(`details[data-machine="${CSS.escape(name)}"]`);
 
+/** The row the page's address names, as #teal does; null for none, or an address that cannot be read. */
+const named = () => {
+  try {
+    const row = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    return row instanceof HTMLDetailsElement && row.dataset.machine ? row : null;
+  } catch {
+    return null;
+  }
+};
+
 const figures = document.querySelector<HTMLElement>("[data-figures]");
 let status = JSON.parse(figures?.textContent ?? "null") as ServiceStatus | null;
 /** When the page was written, by the server's clock: long ago, for one the browser kept and has opened again. */
@@ -46,6 +56,8 @@ let ahead = 0;
  */
 let late = false;
 let asked = status && written - Date.parse(status.updated.state ?? "") < 2 * minute ? Math.min(Date.now(), written) : 0;
+/** Whether that ask reached no one at all. */
+let lost = false;
 
 const reader = (): Reader => ({ now: Date.now() - ahead, utc: false });
 const machineOf = (row: HTMLElement) => status?.machines.find((machine) => machine.name === row.dataset.machine);
@@ -147,7 +159,7 @@ function arrange(rows: Row[], first: boolean) {
     for (const row of made) {
       remember(row);
       const element = rowOf(row.name);
-      if (decodeURIComponent(location.hash.slice(1)) === element.id) (element as HTMLDetailsElement).open = true;
+      if (element === named()) element.open = true;
       ready(element);
     }
   }
@@ -198,6 +210,7 @@ const api = import.meta.env.DEV ? `${statusApi}/` : statusApi;
 
 async function ask() {
   asked = Date.now();
+  lost = false;
   try {
     const response = await fetch(api);
     if (!response.ok) throw new Error(`${response.status}`);
@@ -205,8 +218,10 @@ async function ask() {
     const theirs = Date.parse(response.headers.get("date") ?? "");
     if (theirs) ahead = Date.now() - theirs;
     late = false;
-  } catch {
+  } catch (error) {
     late = true;
+    // What fetch throws when there was no answer, not even one that refuses.
+    lost = error instanceof TypeError;
   }
   try {
     draw();
@@ -221,9 +236,12 @@ async function ask() {
 /**
  * Every minute in view, as often as the tally fetches each state; the browser's cache asks with the last answer's ETag,
  * so an unchanged answer costs nothing. Out of view, every two minutes, and only while something is down.
+ *
+ * In view, an ask that reached no one is made again at the next look, which costs no one anything: a computer that has
+ * just woken says it is on a network a moment before it is.
  */
 function look() {
-  const wait = !document.hidden ? minute : picture === "down" ? 2 * minute : Infinity;
+  const wait = document.hidden ? (picture === "down" ? 2 * minute : Infinity) : lost ? 0 : minute;
   if (Date.now() - asked >= wait) void ask();
 }
 
@@ -412,8 +430,6 @@ search.addEventListener("keydown", (event) => {
 if (search.value) find();
 
 addEventListener("hashchange", () => {
-  try {
-    const row = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-    if (row instanceof HTMLDetailsElement && row.dataset.machine) row.open = true;
-  } catch {}
+  const row = named();
+  if (row) row.open = true;
 });
