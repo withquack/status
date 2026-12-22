@@ -40,9 +40,12 @@ let status = JSON.parse(figures?.textContent ?? "null") as ServiceStatus | null;
 const written = Number(figures?.dataset.written);
 /** How far the reader's clock is ahead of the server's, so a wrong one never makes new figures old. */
 let ahead = 0;
-/** Whether the last ask got no answer, and when it was. */
+/**
+ * Whether the last ask got no answer, and when it was. The page is as good as one when it comes with figures; with ones
+ * a round of the tally should have renewed, from a copy of D1 that is behind, it asks at once.
+ */
 let late = false;
-let asked = status ? Math.min(Date.now(), written) : 0;
+let asked = status && written - Date.parse(status.updated.state ?? "") < 2 * minute ? Math.min(Date.now(), written) : 0;
 
 const reader = (): Reader => ({ now: Date.now() - ahead, utc: false });
 const machineOf = (row: HTMLElement) => status?.machines.find((machine) => machine.name === row.dataset.machine);

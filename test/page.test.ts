@@ -230,6 +230,13 @@ test("a chart says its present figure, and nothing of now once its figures have 
 const built = `<head></head><h1>Is QuackHost up?</h1>${["answer", "checked", "notice", "used", "developing", "picture"].map((name) => `<div id="${name}"><!--${name}-->built<!--/${name}--></div>`).join("")}
 <template data-of="row"><details id="%id%" data-machine="%name%"><b>%state%</b>%city%%country%</details></template>
 ${["up", "down", "works", "unseen"].map((name) => `<template data-of="${name}"><img src="/art/${name}.svg"></template>`).join("")}<!--figures--><!--/figures-->`;
+/** D1 as the page's function reads it: in a session that the copy of it nearest the reader may answer. */
+const near = (statement: object) => ({
+  withSession(first: string) {
+    assert.equal(first, "first-unconstrained");
+    return { prepare: () => statement };
+  },
+});
 const partOf = (page: string, name: string) => new RegExp(`<!--${name}-->([\\s\\S]*?)<!--/${name}-->`).exec(page)![1]!;
 
 test("writes each part into its place in the page, and the figures for the script", () => {
@@ -264,7 +271,7 @@ test("the page is sent whole with its figures, and as it was built when they do 
     let asked: Headers | null = null;
     const response = await onRequestGet({
       request: new Request("https://status.quack.host/", { headers: { "if-none-match": '"built"', "accept-language": "en" } }),
-      env: { TALLY: { prepare: () => ({ first }) } },
+      env: { TALLY: near({ first }) },
       next: async (request: Request) => {
         asked = request.headers;
         return new Response(status === 200 ? built : null, { status, headers });
@@ -303,7 +310,7 @@ test("a page filled in once serves the rest of its minute, until the figures cha
   const writtenAt = async (figures: ServiceStatus) => {
     const response = await onRequestGet({
       request: new Request("https://status.quack.host/"),
-      env: { TALLY: { prepare: () => ({ first: async () => JSON.stringify(figures) }) } },
+      env: { TALLY: near({ first: async () => JSON.stringify(figures) }) },
       next: async () => new Response(built, { headers: { "content-type": "text/html; charset=utf-8" } }),
     } as never);
     return (Number(/data-written="(\d+)"/.exec(await response.text())![1]) - now) / 1000;
@@ -320,7 +327,7 @@ test("the page starts before D1 has answered", async () => {
   let reply = (_: unknown) => {};
   const response = await onRequestGet({
     request: new Request("https://status.quack.host/"),
-    env: { TALLY: { prepare: () => ({ first: () => new Promise((done) => (reply = done)) }) } },
+    env: { TALLY: near({ first: () => new Promise((done) => (reply = done)) }) },
     next: async () => new Response(built, { headers: { "content-type": "text/html; charset=utf-8" } }),
   } as never);
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();

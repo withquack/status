@@ -61,9 +61,14 @@ function filled(built: string, figures: string | null) {
   }
 }
 
-/** What the tally last put in D1, as JSON, or null. */
+/**
+ * What the tally last put in D1, as JSON, or null: from the copy of it nearest the reader, once D1 keeps any (Read
+ * replication, in its settings). A copy can be behind; its figures say of when they are, and the page's script asks the
+ * one the tally writes to (functions/api/service-status.ts).
+ */
 async function kept(db: D1Database) {
   const read = db
+    .withSession("first-unconstrained")
     .prepare("SELECT body FROM answer WHERE id = 1")
     .first<string>("body")
     .catch((error: unknown) => {
