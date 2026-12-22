@@ -45,12 +45,13 @@ const variants = {
     "border border-white px-[15px] text-white hover:bg-white/10 active:bg-white/20 focus-visible:-outline-offset-4 disabled:border-strong aria-disabled:border-strong",
 };
 
-const Element = href ? "a" : "button";
+// An empty address is one too: this page, asked for again.
+const Element = href === undefined ? "button" : "a";
 ---
 
 <Element
   href={href}
-  type={href ? undefined : "button"}
+  type={href === undefined ? "button" : undefined}
   data-button={variant}
   class:list={[
     "group inline-flex min-h-14 items-center justify-between gap-8 py-3 text-left text-base font-semibold",

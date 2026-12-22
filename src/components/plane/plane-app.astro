@@ -3,22 +3,29 @@
 import type { PlaneFeature } from "../../data/plane";
 import { tones, type Tone } from "../../data/site";
 import {
-  backups,
+  allowed,
+  ask,
+  byHand,
+  byHandKept,
   chosenBackup,
   command,
   crash,
   crashedSince,
   files,
   folder,
+  found,
   itemsInFolder,
-  kept,
+  joinPage,
   log,
+  nightly,
   openFile,
   openPerson,
   permissions,
+  plugins,
   properties,
   server,
   staff,
+  wanted,
 } from "./sample";
 
 /**
@@ -100,6 +107,50 @@ const wide = (out: boolean) => out && "wide";
         </>
       )}
 
+      {screen === "plugins" && (
+        <>
+          <div class="panel list wide">
+            <div class="panel-head">
+              <span>Plugins</span>
+              <span class="count">{plugins.length} in plugins/</span>
+            </div>
+            <div class="th">
+              <span>Name</span>
+              <span>Version</span>
+            </div>
+            {plugins.map((plugin) => (
+              <div class="row">
+                <span>{plugin.name}</span>
+                <span class="faint">{plugin.version}</span>
+                <span class:list={[!plugin.news && "faint"]}>{plugin.note}</span>
+              </div>
+            ))}
+          </div>
+          <div class="panel add">
+            <div class="panel-head">
+              <span>Add a plugin</span>
+              <span class="from">From Modrinth and Hangar</span>
+            </div>
+            <div class="search">
+              <span class="field-name">Search</span>
+              <span class="field">
+                {wanted}
+                <span class="caret" />
+              </span>
+            </div>
+            <div class="row told">
+              <span>
+                <span>
+                  {found.name} <span class="faint">{found.by}</span>
+                </span>
+                <span class="faint">{found.does}</span>
+              </span>
+              <span>Add</span>
+            </div>
+          </div>
+        </>
+      )}
+
       {screen === "files" && (
         <>
           <div class="panel list">
@@ -107,7 +158,7 @@ const wide = (out: boolean) => out && "wide";
               <span class="mono">{folder}</span>
               <span class="count">{itemsInFolder} items</span>
             </div>
-            <div class="drop wide">Drop files here to upload</div>
+            <div class="drop wide">Drop files here, up to 100 MiB each</div>
             <div class="th">
               <span>Name</span>
             </div>
@@ -140,20 +191,38 @@ const wide = (out: boolean) => out && "wide";
 
       {screen === "backups" && (
         <>
-          <div class="panel list">
+          <div class="panel by-hand">
             <div class="panel-head">
-              <span>Backups</span>
-              <span class="count">{kept}</span>
+              <span>Backups taken by hand</span>
+              <span class="count">{byHandKept}</span>
               <span class="btn outlined">Back up now</span>
             </div>
             <div class="th">
               <span>Name</span>
               <span>Taken</span>
             </div>
-            {backups.map((backup, index) => (
-              <div class:list={["row", backup === chosenBackup && "chosen", wide(index >= 4)]}>
+            {byHand.map((backup) => (
+              <div class:list={["row", backup === chosenBackup && "chosen"]}>
                 <span>{backup.name}</span>
-                <span class="faint">{backup.when}</span>
+                <span class="faint">{backup.taken}</span>
+              </div>
+            ))}
+          </div>
+          <div class="panel automatic">
+            <div class="panel-head">
+              <span>Automatic backups</span>
+            </div>
+            <div class="every wide">
+              <i class="check on" />
+              <span>Back up every night at</span>
+              <span class="hour">04:00</span>
+            </div>
+            <div class="th">
+              <span>Taken</span>
+            </div>
+            {nightly.map((taken) => (
+              <div class="row">
+                <span>{taken}</span>
               </div>
             ))}
           </div>
@@ -163,7 +232,7 @@ const wide = (out: boolean) => out && "wide";
             </div>
             <div class="facts wide">
               <span class="faint">Taken</span>
-              <span>{chosenBackup.when}</span>
+              <span>{chosenBackup.taken}</span>
               <span class="faint">Size</span>
               <span>{chosenBackup.size}</span>
               <span class="faint">Kept</span>
@@ -171,9 +240,51 @@ const wide = (out: boolean) => out && "wide";
             </div>
             <span class="btn restore">Restore</span>
           </div>
-          <div class="panel auto wide">
-            <i class="check on" />
-            <span>Back up every night</span>
+        </>
+      )}
+
+      {screen === "players" && (
+        <>
+          <div class="panel list wide">
+            <div class="panel-head">
+              <span>Players</span>
+            </div>
+            <div class="only">
+              <i class="check on" />
+              <span>Only players on the allowlist can join</span>
+            </div>
+            <div class="th">
+              <span>Player</span>
+              <span>Allowlist</span>
+            </div>
+            {allowed.map((name) => (
+              <div class="row">
+                <span>{name}</span>
+                <i class="check on" />
+              </div>
+            ))}
+          </div>
+          <div class="panel share">
+            <div class="panel-head">
+              <span>Join page</span>
+            </div>
+            <div class="row">
+              <span class="mono">{joinPage}</span>
+              <span class="copy">Copy</span>
+            </div>
+          </div>
+          <div class="panel asks">
+            <div class="panel-head">
+              <span>Asking to join</span>
+              <span class="count">1</span>
+            </div>
+            <div class="row told">
+              <span>
+                <span>{ask.name}</span>
+                <span class="faint">{ask.said}</span>
+              </span>
+              <span class="btn outlined">Let in</span>
+            </div>
           </div>
         </>
       )}
@@ -271,6 +382,7 @@ const wide = (out: boolean) => out && "wide";
   }
 
   .faint,
+  .from,
   .count {
     color: #a8a8a8;
   }
@@ -310,6 +422,7 @@ const wide = (out: boolean) => out && "wide";
     margin-right: auto;
   }
 
+  .from,
   .count {
     font-size: calc(12.5 * var(--u));
   }
@@ -335,6 +448,16 @@ const wide = (out: boolean) => out && "wide";
     height: calc(40 * var(--u));
     padding-top: 1px;
     border-bottom: 1px solid #393939;
+  }
+
+  /* A row that tells more: a second line under its name, and what to press at its end. */
+  .told {
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: calc(56 * var(--u));
+  }
+
+  .told > :first-child > span {
+    display: block;
   }
 
   /* The row that is open beside the list: the lighter fill, kept, and the rail. */
@@ -577,6 +700,50 @@ const wide = (out: boolean) => out && "wide";
   }
 
   /* ------------------------------------------------------------------
+   * Plugins: those on the server, and the search for more lifted out
+   * under them
+   * ---------------------------------------------------------------- */
+
+  .k-plugins .group {
+    --h: 376;
+  }
+
+  .k-plugins .list {
+    left: 0;
+    top: 0;
+    width: calc(460 * var(--u));
+    height: calc(200 * var(--u));
+  }
+
+  .k-plugins .list :is(.th, .row) {
+    grid-template-columns: minmax(0, 1fr) calc(80 * var(--u)) calc(132 * var(--u));
+  }
+
+  .add {
+    left: calc(140 * var(--u));
+    top: calc(192 * var(--u));
+    width: calc(460 * var(--u));
+    height: calc(184 * var(--u));
+  }
+
+  .search {
+    display: grid;
+    flex-shrink: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: calc(4 * var(--u));
+    height: calc(80 * var(--u));
+    padding: calc(12 * var(--u)) calc(16 * var(--u));
+    border-bottom: 1px solid #393939;
+  }
+
+  .search .field {
+    display: flex;
+    align-items: center;
+    gap: calc(2 * var(--u));
+    padding: 0 calc(12 * var(--u));
+  }
+
+  /* ------------------------------------------------------------------
    * Files: the folder, and the open file lifted out over it
    * ---------------------------------------------------------------- */
 
@@ -644,26 +811,55 @@ const wide = (out: boolean) => out && "wide";
   }
 
   /* ------------------------------------------------------------------
-   * Backups: the list, the chosen one lifted out with its button, and the
-   * schedule under that
+   * Backups: the ones taken by hand, the automatic ones, and the chosen
+   * one lifted out with its button
    * ---------------------------------------------------------------- */
 
-  .k-backups .list {
-    left: 0;
-    top: 0;
-    width: calc(404 * var(--u));
-    height: calc(320 * var(--u));
+  .k-backups .group {
+    --h: 384;
   }
 
-  .k-backups .th,
-  .k-backups .row {
-    grid-template-columns: calc(156 * var(--u)) minmax(0, 1fr);
+  .by-hand {
+    left: 0;
+    top: 0;
+    width: calc(520 * var(--u));
+    height: calc(160 * var(--u));
+  }
+
+  .by-hand :is(.th, .row) {
+    grid-template-columns: minmax(0, 1fr) calc(190 * var(--u));
+  }
+
+  .automatic {
+    left: 0;
+    top: calc(172 * var(--u));
+    width: calc(404 * var(--u));
+    height: calc(208 * var(--u));
+  }
+
+  /* When the nightly backup is taken: a tick, and the hour in its field. */
+  .every,
+  .only {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: calc(12 * var(--u));
+    height: calc(48 * var(--u));
+    padding: 0 calc(16 * var(--u));
+  }
+
+  .hour {
+    display: flex;
+    align-items: center;
+    height: calc(32 * var(--u));
+    padding: 0 calc(12 * var(--u));
+    background: #393939;
   }
 
   .detail {
-    left: calc(348 * var(--u));
-    top: calc(60 * var(--u));
-    width: calc(252 * var(--u));
+    left: calc(308 * var(--u));
+    top: calc(180 * var(--u));
+    width: calc(292 * var(--u));
     height: calc(204 * var(--u));
   }
 
@@ -680,15 +876,47 @@ const wide = (out: boolean) => out && "wide";
     margin: auto calc(16 * var(--u)) calc(16 * var(--u));
   }
 
-  .auto {
-    left: calc(388 * var(--u));
-    top: calc(280 * var(--u));
-    flex-direction: row;
-    align-items: center;
-    gap: calc(12 * var(--u));
-    width: calc(212 * var(--u));
-    height: calc(48 * var(--u));
-    padding: 0 calc(16 * var(--u));
+  /* ------------------------------------------------------------------
+   * Players: who may come in, the link to share, and someone asking to be
+   * let in, lifted out over them
+   * ---------------------------------------------------------------- */
+
+  .k-players .group {
+    --h: 348;
+  }
+
+  .k-players .list {
+    left: 0;
+    top: 0;
+    width: calc(400 * var(--u));
+    height: calc(248 * var(--u));
+  }
+
+  .k-players .list :is(.th, .row) {
+    grid-template-columns: minmax(0, 1fr) calc(124 * var(--u));
+  }
+
+  .share {
+    left: calc(328 * var(--u));
+    top: calc(36 * var(--u));
+    width: calc(272 * var(--u));
+    height: calc(88 * var(--u));
+  }
+
+  .share .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .asks {
+    left: calc(40 * var(--u));
+    top: calc(244 * var(--u));
+    width: calc(560 * var(--u));
+    height: calc(104 * var(--u));
+  }
+
+  .asks .btn {
+    width: calc(64 * var(--u));
+    height: calc(32 * var(--u));
   }
 
   /* ------------------------------------------------------------------
@@ -905,25 +1133,90 @@ const wide = (out: boolean) => out && "wide";
       padding-right: calc(8 * var(--u));
     }
 
-    /* Backups: the newest few, and the chosen one with its button. */
-    .k-backups .group {
-      --h: 185;
+    /* Plugins: the search alone, and what it finds. */
+    .k-plugins .group {
+      --h: 132;
     }
 
-    .k-backups .list {
+    .add {
+      left: 0;
+      top: 0;
       width: calc(298 * var(--u));
-      height: calc(130 * var(--u));
+      height: calc(132 * var(--u));
     }
 
-    .k-backups .row {
+    .from {
+      font-size: calc(10 * var(--u));
+    }
+
+    .search {
+      grid-template-rows: minmax(0, 1fr);
+      height: calc(46 * var(--u));
+      padding: calc(10 * var(--u));
+    }
+
+    .search .field-name {
+      display: none;
+    }
+
+    .search .field {
+      padding: 0 calc(8 * var(--u));
+    }
+
+    .told {
+      height: calc(56 * var(--u));
+      line-height: calc(14 * var(--u));
+      white-space: normal;
+    }
+
+    /* Backups: both lists, and the chosen one with its button. */
+    .k-backups .group {
+      --h: 188;
+    }
+
+    .by-hand,
+    .automatic {
+      width: calc(298 * var(--u));
+      height: calc(80 * var(--u));
+    }
+
+    .automatic {
+      top: calc(88 * var(--u));
+    }
+
+    .by-hand .row {
       grid-template-columns: minmax(0, 1fr) auto;
     }
 
     .detail {
-      left: calc(98 * var(--u));
-      top: calc(107 * var(--u));
-      width: calc(200 * var(--u));
+      left: calc(168 * var(--u));
+      top: calc(110 * var(--u));
+      width: calc(130 * var(--u));
       height: calc(78 * var(--u));
+    }
+
+    /* Players: the link to share, and someone asking to be let in. */
+    .k-players .group {
+      --h: 150;
+    }
+
+    .share {
+      left: 0;
+      top: 0;
+      width: calc(298 * var(--u));
+      height: calc(56 * var(--u));
+    }
+
+    .asks {
+      left: 0;
+      top: calc(64 * var(--u));
+      width: calc(298 * var(--u));
+      height: calc(86 * var(--u));
+    }
+
+    .asks .btn {
+      width: calc(50 * var(--u));
+      height: calc(24 * var(--u));
     }
 
     .restore {

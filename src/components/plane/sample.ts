@@ -14,6 +14,10 @@
  * hand, "Before the update", and updated the plugins at 18:20. Tonight he
  * changed the message of the day at 01:19 and restarted the server at
  * 01:23:31; it was up again from 01:23:35, and three players have joined.
+ *
+ * Players is The Pond's, a Bedrock server of Pip's that Gus helps look
+ * after: its allowlist is on, and at 01:28 Honkington asked to join it from
+ * its join page.
  */
 
 export const server = {
@@ -62,6 +66,21 @@ export const crashedSince = "Crashed at 02:08";
 /** What Gus is typing into the console, answering Honkington. */
 export const command = "say The nether portal is fixed, thanks Mallory";
 
+/** The plugins on the server, as Plugins lists them. `news` is a newer version that fits it. */
+export const plugins = [
+  { name: "LuckPerms", version: "5.4.141", note: "Up to date", news: false },
+  { name: "GeeseHomes", version: "2.3.1", note: "2.4.0 needs Java 25", news: false },
+  { name: "TabTPS", version: "1.3.25", note: "1.3.26 is out", news: true },
+];
+
+/** What Gus looks for under "Add a plugin", and what there is. */
+export const wanted = "protect";
+export const found = {
+  name: "CoreProtect",
+  by: "by Intelli",
+  does: "Logs every block placed and broken, and rolls back griefing",
+};
+
 /** The folder open on Files, how much is in it, and some of that, in its order. */
 export const folder = "/";
 export const itemsInFolder = 21;
@@ -81,26 +100,18 @@ export const properties = [
   "white-list=false",
 ];
 
-/**
- * Newest first. The schedule has run every night at 04:00 since the
- * server was set up; tonight's has not yet. One of these was taken by hand.
- */
-const nightly = (when: string) => ({ name: "Nightly", when, size: "", kept: "14 days" });
-
-export const backups = [
-  nightly("Yesterday, 04:00"),
-  { name: "Before the update", when: "Saturday, 18:12", size: "212 MiB", kept: "Until you delete it" },
-  nightly("Saturday, 04:00"),
-  nightly("Friday, 04:00"),
-  nightly("Thursday, 04:00"),
-  nightly("Wednesday, 04:00"),
+/** The backups taken by hand, newest first, and how long they are kept. */
+export const byHand = [
+  { name: "Before the update", taken: "Saturday, December 5, 18:12", size: "212 MiB", kept: "Until you delete it" },
+  { name: "First world", taken: "Thursday, November 12, 21:58", size: "41 MiB", kept: "Until you delete it" },
 ];
-
-/** How many there are in all, as the drawing's Backups counts them. */
-export const kept = "16 backups, 2 of 5 by hand";
+export const byHandKept = "Up to 5, kept until you delete them";
 
 /** The backup that is selected, about to be restored. */
-export const chosenBackup = backups[1];
+export const chosenBackup = byHand[0];
+
+/** When the newest of the nightly ones were taken: one every night since the server was set up. Tonight's has not been yet. */
+export const nightly = ["Yesterday, December 6, 04:00", "Saturday, December 5, 04:00"];
 
 /** What the owner can let a member of staff do, in the drawing's words and order. */
 export const permissions = [
@@ -125,3 +136,11 @@ export const staff = [
 
 /** The member of staff whose permissions a small picture lists. */
 export const openPerson = staff[1];
+
+/** The Pond's join page, who is on its allowlist, and who asks to be. */
+export const joinPage = "join.quack.host/p4nd8rwt";
+export const allowed = ["GusGoose", "PipSqueak", "WrenWaddles"];
+export const ask = {
+  name: "Honkington",
+  said: "Asked at 01:28: “Wren's friend from Geese'mazing, I build the bridges”",
+};

@@ -6,7 +6,7 @@
 import type { Tone } from "./site";
 
 export interface PlaneFeature {
-  id: "console" | "files" | "backups" | "staff";
+  id: "console" | "plugins" | "players" | "backups" | "files" | "staff";
   title: string;
   /** The feature in two sentences, for the home page. */
   text: string;
@@ -21,10 +21,17 @@ export const planeFeatures: PlaneFeature[] = [
     tone: "purple",
   },
   {
-    id: "files",
-    title: "File manager",
-    text: "Upload mods, plugins and resource packs with drag and drop, and edit configs in the browser.",
-    tone: "teal",
+    id: "plugins",
+    title: "Plugins and mods",
+    text: "On Minecraft: Java Edition, search Modrinth and Hangar and press Add. You get the version that fits your server, with whatever else it needs.",
+    // The same tone as Java Edition itself.
+    tone: "green",
+  },
+  {
+    id: "players",
+    title: "One link for your friends",
+    text: "Every Minecraft server has a page to share: how to join, the version to play and the mods to add. If you choose who can join, friends ask to be let in right there.",
+    tone: "cyan",
   },
   {
     id: "backups",
@@ -32,6 +39,12 @@ export const planeFeatures: PlaneFeature[] = [
     text: "Someone griefed your server. Choose a backup from before it happened, press Restore, and the server is as it was.",
     // The same tone as the backups box on the home page.
     tone: "magenta",
+  },
+  {
+    id: "files",
+    title: "File manager",
+    text: "Edit configs in the browser, and upload files with drag and drop, or over SFTP.",
+    tone: "teal",
   },
   {
     id: "staff",
