@@ -47,8 +47,8 @@ import { levels } from "./status-page";
 
   <div data-list="used" class="mt-6 in-[.js]:mt-2"><!--used--><!--/used--></div>
   <p data-none aria-live="polite" class="mt-4 text-secondary empty:hidden"></p>
-  <!-- How a row's days are read by keys, and the day that is. -->
-  <p id="days-keys" class="sr-only">The left and right arrow keys read its days.</p>
+  <!-- How a row's days are read by keys, said with the row alone and once scripts run (status-live.ts), and the day that is. -->
+  <p id="days-keys" hidden>The left and right arrow keys read its days.</p>
   <p data-said aria-live="polite" class="sr-only"></p>
 
   <!-- There while a row of it is. -->
