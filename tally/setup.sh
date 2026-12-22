@@ -13,6 +13,9 @@
 # `npx wrangler deploy -c tally/wrangler.toml`, no build command, the repository's root as its path, build watch path
 # `tally/*`, and no builds for other branches. The dashboard then offers to rename the wrangler.toml beside
 # package.json to status-tally: leave it, as that one is the Pages project's.
+#
+# Last, turn on Read replication in the dashboard (D1 > status-tally > Settings), as wrangler cannot: it costs nothing,
+# and the page then reads the copy nearest its reader.
 set -euo pipefail
 export WRANGLER_SEND_METRICS=false
 cd "$(dirname "$0")/.."
