@@ -30,8 +30,8 @@ export type Outage = {
 };
 
 /**
- * A machine's outages in the last 30 days, newest first. The states come every minute and the outages every ten, so
- * one that began since then is taken from its check's state, and so is the end of one that is over.
+ * A machine's outages in the last 30 days, newest first. The states come every minute and the outages every ten
+ * or more, so one that began since then is taken from its check's state, and so is the end of one that is over.
  */
 export function outagesOf(machine: Machine): Outage[] {
   type One = { start: string; end: string | null; maintenance: boolean; checks: string[] };

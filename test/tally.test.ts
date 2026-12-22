@@ -387,6 +387,49 @@ test("answers with every check on the status page, grouped by machine, with each
   assert.equal(calls.filter((call) => call.startsWith("POST api.newrelic.com")).length, 1);
 });
 
+test("checks of one name are together before New Relic has their machine", async () => {
+  const { run, status } = tally({
+    wrap: (working) => async (input, init) => {
+      if (String(input).includes("newrelic")) return new Response(null, { status: 403 });
+      const response = await working(input, init);
+      if (!String(input).includes("/uptime-monitors?")) return response;
+      const body = (await response.json()) as { monitors: { id: string; name: string }[] };
+      for (const monitor of body.monitors) monitor.name = { wings: "Greylag", sftp: "greylag" }[monitor.id] ?? monitor.name;
+      return Response.json(body);
+    },
+  });
+  await run();
+  assert.deepEqual(
+    status().machines.map((machine) => [machine.name, machine.state, machine.checks.length, machine.load]),
+    [
+      ["teal", "up", 1, null],
+      ["Greylag", "maintenance", 2, null],
+      ["vault.quack.host", "up", 1, null],
+      ["quack.host", "down", 1, null],
+    ],
+  );
+});
+
+test("keeps what the Client Portal reads", async () => {
+  const { run, answer } = tally();
+  for (let rounds = 0; rounds < all; rounds++) await run();
+  // As fare's Machines.php does, which takes a field that is gone for nothing being wrong: the machine a server is on by
+  // its name, down or in maintenance since the first of its checks was, and the notice about it.
+  const read = JSON.parse(answer()!.body);
+  const trouble = (name: string) => {
+    const machine = read.machines.find((one: { name: string }) => one.name === name);
+    const since = machine.checks
+      .filter((check: { state: string }) => check.state === machine.state)
+      .map((check: { since: string }) => check.since)
+      .sort()[0];
+    return [machine.state, Date.parse(since) / 1000, read.notice.affects.includes(name)];
+  };
+  assert.deepEqual(trouble("greylag"), ["maintenance", start - 3 * day, true]);
+  assert.deepEqual(trouble("quack.host"), ["down", start - 3 * day, false]);
+  assert.equal(Date.parse(read.updated.state) / 1000, start + (all - 1) * minute, "and how old it is");
+  assert.deepEqual(Object.keys(read.notice), ["kind", "title", "body", "affects"]);
+});
+
 test("never hands on an address, a target, a city or a check not on the status page", async () => {
   const { run, answer } = tally();
   for (let rounds = 0; rounds < all; rounds++) await run();
@@ -472,15 +515,31 @@ test("the states are in place before anything else is asked for", async () => {
     },
   });
   await run();
-  const written = events.indexOf("writes state and the answer");
+  const written = events.indexOf("writes load, state and the answer");
   assert.ok(written > 0, events.join("\n"));
   assert.ok(events.slice(0, written).every((event) => /^asks \S*\/(status-pages|uptime-monitors)$/.test(event)), events.join("\n"));
   assert.equal(events.at(-1), "writes load");
   // Then the reports, one a round, until none is due.
   events.length = 0;
   for (let rounds = 1; rounds < all; rounds++) await run();
-  const reports = ["teal", "wings", "sftp", "vault", "landing"].map((id) => `writes state and the answer; writes report ${id}`);
+  const reports = ["teal", "wings", "sftp", "vault", "landing"].map((id) => `writes report ${id}, state and the answer; writes report ${id}`);
   assert.equal(events.filter((event) => event.startsWith("writes")).join("; "), [...reports, "writes state and the answer"].join("; "));
+});
+
+test("a round ended while it asks for one thing leaves the next ones to the rest", async () => {
+  // New Relic never answers, and Cloudflare ends the round there.
+  let end = () => {};
+  const ended = new Promise<void>((done) => (end = done));
+  const { run, wait, calls, status } = tally({
+    wrap: (working) => (input, init) => (String(input).includes("newrelic") ? new Promise(end) : working(input, init)),
+  });
+  await Promise.race([run(), ended]);
+  assert.equal(status().machines.length, 5, "the states are in place");
+  const before = calls.length;
+  wait(minute);
+  await run();
+  await run();
+  assert.deepEqual(extras(calls.slice(before)), ["teal", "wings"]);
 });
 
 test("forgets the report of a check taken off the status page, and any part no round keeps", async () => {

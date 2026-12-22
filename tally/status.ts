@@ -5,7 +5,8 @@
  * A check is on a machine when New Relic has a host by the check's name (teal's check is called `teal`) or by the name
  * in its target's address (a check on `greylag.quack.host:2022` is on `greylag`). New Relic's hosts are its last good
  * answer, kept through its outages, and through a machine's own (round.ts), so a machine's checks stay together. Any
- * other check stands alone under its own name, as `vault.quack.host` does: a site, not a machine.
+ * other check goes by its own name, as `vault.quack.host` does: a site, not a machine. Checks of one name are always
+ * together, so no two have the same address on the page.
  */
 import type { Check, Notice, Outage, Report, State } from "./hetrixtools.ts";
 import type { Load } from "./newrelic.ts";
@@ -17,7 +18,14 @@ export type Figures = {
   load: { at: number; machines: Map<string, Load> } | null;
 };
 
-/** What /api/service-status answers with, and what the page reads (src/data/status.ts). Times are ISO 8601, in UTC. */
+/**
+ * What /api/service-status answers with, and what the page reads (src/data/status.ts). Times are ISO 8601, in UTC.
+ *
+ * The Client Portal's server reads it too, to say on a server's page that its machine is down, and to sell none on it
+ * (fare, extensions/Servers/QuackPlane/Machines.php): `updated.state`, `notice`, and each machine's `name`, its
+ * `state`, and its checks' `state` and `since`. Without them it would take nothing to be wrong, so they stay as they
+ * are until it reads something else.
+ */
 export type ServiceStatus = {
   /** When each part was fetched, so a page can say how old its figures are; null if never. */
   updated: {
@@ -64,11 +72,11 @@ export function build(figures: Figures): ServiceStatus {
   const groups = new Map<string, { name: string; load: Load | null; checks: Check[] }>();
   for (const check of figures.state?.checks ?? []) {
     const machine = namesOf(check).find((name) => name !== null && hosts.has(name)) ?? null;
-    const key = machine ? `machine ${machine}` : `check ${check.id}`;
-    let group = groups.get(key);
+    const name = machine ?? check.name;
+    let group = groups.get(name.toLowerCase());
     if (!group) {
-      group = { name: machine ?? check.name, load: machine ? hosts.get(machine)! : null, checks: [] };
-      groups.set(key, group);
+      group = { name, load: machine ? hosts.get(machine)! : null, checks: [] };
+      groups.set(name.toLowerCase(), group);
     }
     group.checks.push(check);
   }

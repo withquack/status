@@ -9,7 +9,8 @@
  *   whichever has waited longest past its ten minutes, but first a check that has just gone up or down. One a round, as
  *   a Worker on the free plan has 10 ms of processor time and every call takes some of it: with the 15 checks
  *   HetrixTools gives for nothing, each thing comes round every sixteen minutes. HetrixTools allows our account 20
- *   calls a minute, and a round makes 4 at most.
+ *   calls a minute, and a round makes 4 at most. It counts as tried before it is asked for, so if a round is ended
+ *   there, the next ones go on to the rest and not to the same again.
  *
  * A part that fails keeps its last good figures and is tried again when it is next due, so a failed fetch loses
  * nothing and an API that refuses us is not asked again every minute.
@@ -82,11 +83,11 @@ export async function round(options: Options): Promise<void> {
     put(name, { tried: at, at, value: JSON.stringify(value) });
   };
   /** Says when a part was tried, keeping its last good figures. */
-  const failed = (name: string, error: unknown, label = name) => {
+  const tries = (name: string) => {
     const old = parts.get(name);
     put(name, { tried: now(), at: old?.at ?? null, value: old?.value ?? null });
-    log(`${label}: ${error instanceof Error ? error.message : String(error)}`);
   };
+  const failed = (label: string, error: unknown) => log(`${label}: ${error instanceof Error ? error.message : String(error)}`);
 
   // Rate limited: every call after this one would be refused too, so the reports wait for the next round.
   let limited = false;
@@ -95,6 +96,7 @@ export async function round(options: Options): Promise<void> {
     const byId = new Map(checks.map((check) => [check.id, check]));
     keep("state", { checks: page.checks.flatMap((id) => byId.get(id) ?? []), notice: page.notice } satisfies State);
   } catch (error) {
+    tries("state");
     failed("state", error);
     limited = error instanceof HetrixToolsError && error.status === 429;
   }
@@ -123,8 +125,6 @@ export async function round(options: Options): Promise<void> {
     const body = JSON.stringify(build(figures));
     answer = { body, etag: `W/"${await digest(body)}"` };
   }
-  await store.write({ parts: changed, gone, answer });
-  changed.clear();
 
   const next: { name: string; label: string; first: boolean; due: number; ask: () => Promise<unknown> }[] = [];
   const tried = (name: string) => parts.get(name)?.tried ?? 0;
@@ -171,11 +171,15 @@ export async function round(options: Options): Promise<void> {
   const one = next
     .filter(({ due }) => due <= now() + slack)
     .sort((a, b) => Number(b.first) - Number(a.first) || a.due - b.due)[0];
+  if (one) tries(one.name);
+  await store.write({ parts: changed, gone, answer });
   if (!one) return;
+
+  changed.clear();
   try {
     keep(one.name, await one.ask());
   } catch (error) {
-    failed(one.name, error, one.label);
+    return failed(one.label, error);
   }
   await store.write({ parts: changed, gone: [], answer: null });
 }
