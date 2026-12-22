@@ -1,22 +1,22 @@
 ---
 import Layout from "../layouts/layout.astro";
-import Box from "../components/box.astro";
-import CtaLink from "../components/cta-link.astro";
+import Art from "../components/art.astro";
 import Icon from "../components/icon.astro";
-import Lead from "../components/lead.astro";
+import OwnTime from "../components/own-time.astro";
 import PlaneApp from "../components/plane/plane-app.astro";
 import Section from "../components/section.astro";
 import StatusList from "../components/status-list.astro";
 import { planeFeatures, type PlaneFeature } from "../data/plane";
 import { links } from "../data/site";
-import { machinesAtBuild } from "../data/status";
+import { statusPage } from "../data/status";
 
 /*
  * Whether we are up: every machine, with its figures from the tally,
- * which takes them from HetrixTools and New Relic. The machines are asked
- * for when the site is built, so each has its row from the first frame.
+ * which takes them from HetrixTools and New Relic. What the figures decide
+ * is not here when the site is built: each part has its place, between two
+ * comments with its name, as answer and /answer, and is written in before
+ * the page is sent (components/status-page.ts, functions/index.ts).
  */
-const machines = await machinesAtBuild();
 
 /*
  * Where to look when this page says we are up and a server still is not.
@@ -68,52 +68,36 @@ const cell =
   title="Service Status"
   description="Whether QuackHost is up, checked every minute from outside our network, and each machine's load over the last 24 hours."
 >
-  <!--
-    The navbar already names the page, so the title asks what the reader
-    came to find out, and the line under it, written in when the figures
-    arrive, answers. The title stays the same, so nothing moves when they do.
-  -->
-  <Lead title="Is QuackHost up?" />
-
   <section>
-    <div class="shell grid-16 gap-y-12 pb-12 pt-2 lg:pb-20">
-      <div class="col-span-full lg:col-span-10">
-        <!--
-          The line under the title is the answer, and the one under it when
-          the figures are from, both written in when the figures arrive.
-          Their box holds the words before them, two lines on a phone and
-          one from 672px, and an empty line under: 56 or 28px, 32 from
-          1584px, then 8 and 24. A shorter answer leaves its room below
-          both, so the time stays beside the answer and nothing under it
-          moves.
-        -->
-        <div class="min-h-22 md:min-h-15 2xl:min-h-16">
-          <p
-            data-status-summary
-            aria-live="polite"
-            class="max-w-[44rem] text-pretty type-heading-03 text-secondary"
-          >
-            Whether we are up, and how we have been.
+    {/* The state's picture stands beside the title and the column, as in the Client Portal: 22rem from 66rem, and none in a narrower window. */}
+    <div class="shell page-top pb-12 lg:grid lg:grid-cols-[minmax(0,52rem)_22rem] lg:items-start lg:gap-x-16 lg:pb-20">
+      <div>
+        {/* The navbar already names the page, so the title asks what the reader came to find out, and the line under it answers. */}
+        <h1 class="text-balance type-display-01">Is QuackHost up?</h1>
+        <OwnTime />
+        {/*
+          The answer, and when it was checked. They keep the room of the
+          longest answer a phone breaks in two, so one that changes while it
+          is read moves nothing under it: 56px, or 28 from 672px and 32 from
+          1584px, then 8 and 24.
+        */}
+        <div class="mt-6 min-h-22 md:min-h-15 2xl:min-h-16">
+          <p data-part="answer" aria-live="polite" class="text-pretty type-heading-03 text-secondary">
+            <!--answer--><noscript>We can't tell right now.</noscript><!--/answer-->
           </p>
-          <p data-checked class="mt-2 max-w-[40rem] text-pretty text-secondary"></p>
+          <p data-part="checked" class="mt-2 text-pretty text-secondary">
+            <!--checked--><noscript>The figures did not arrive. <a href={statusPage} class="link">HetrixTools' own page</a> has them too.</noscript><!--/checked-->
+          </p>
         </div>
-        <StatusList machines={machines} />
+        <div data-part="notice" class="flow-root"><!--notice--><!--/notice--></div>
+        <StatusList />
       </div>
-
-      <div id="resources" class="col-span-full lg:col-span-6">
-        <Box title="The machines" tone="purple" art="hardware" as="h2">
-          <p>
-            What is inside them, and how much of it a server can use, is on the
-            Hardware page.
-          </p>
-          <p class="mt-6">
-            <CtaLink href="https://quack.host/hardware/" onColor>
-              See the hardware
-            </CtaLink>
-          </p>
-        </Box>
-      </div>
+      <div data-part="picture" class="mt-4 hidden lg:block print:hidden"><!--picture--><!--/picture--></div>
     </div>
+    {(["up", "down", "works", "unseen"] as const).map((name) => (
+      <template data-of={name}><Art name={name} width={352} /></template>
+    ))}
+    <!--figures--><!--/figures-->
   </section>
 
   <!--

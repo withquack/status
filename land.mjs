@@ -5,7 +5,7 @@
 // 404 page are this site's own.
 //
 // The files are found by following imports from this site's own, so a file land adds or drops comes or goes with the
-// next run. The drawing code in src/art is design's, copied by design.mjs, and is left alone.
+// next run. What is design's, copied by design.mjs, is left alone.
 //
 // One change is made on the way. A link to a page of quack.host's is written out to quack.host.
 import fs from 'node:fs';
@@ -22,16 +22,24 @@ const own = [
   // Draws the link card, quack.host's, from design's drawing code.
   'pages/cards/quack-host.png.ts',
   'layouts/layout.astro',
+  'middleware.ts',
   'components/navbar.astro',
+  'components/own-time.astro',
+  'components/status-answer.ts',
+  'components/status-figures.ts',
   'components/status-list.astro',
-  'components/status-row.astro',
+  'components/status-live.ts',
+  'components/status-page.ts',
   'components/status-panel.ts',
   'components/status-places.ts',
+  'components/status-row.astro',
+  'components/status-words.ts',
   'data/status.ts',
   // Written by design's machines.mjs, from the ledger.
   'data/machines.ts',
 ];
-// The icons that are not land's: design's, copied by design.mjs.
+// Design's, copied by design.mjs: its drawing code, what land takes from it too, and an icon land has not.
+const designs = (file) => file.startsWith('art/') || ['keep.ts', 'lib/when.js'].includes(file);
 const ownIcons = ['search.svg'];
 // The pictures the layout, the logo, the link card and the QuackPlane drawing take from the site's root, and their
 // caching rules, with the security headers of every page.
@@ -53,13 +61,13 @@ function imports(file, root) {
   });
 }
 
-// Everything this site's own files lead to in land, but design's drawing code.
+// Everything this site's own files lead to in land, but what is design's.
 const files = new Set();
 const seen = new Set();
 const queue = [...entries, ...own];
 while (queue.length) {
   const file = queue.shift();
-  if (seen.has(file) || file.startsWith('art/')) continue;
+  if (seen.has(file) || designs(file)) continue;
   seen.add(file);
   const mine = own.includes(file);
   if (!mine) files.add(file);

@@ -130,13 +130,12 @@ const pin: Tile = {
   ],
 };
 
-/** A place's tile as SVG: its tone, then one path a color, each row's squares of that color merged. */
-export function placeTile(place: string) {
-  const tile = tiles[place] ?? pin;
+/** A tile as SVG: its tone, then one path a color, each row's squares of that color merged. */
+function svg(tile: Tile) {
   const runs: Record<string, string> = {};
   tile.grid.forEach((row, y) => {
     for (let x = 0; x < row.length; ) {
-      const key = row[x];
+      const key = row.charAt(x);
       let end = x;
       while (end < row.length && row[end] === key) end++;
       if (key !== ".") runs[key] = `${runs[key] ?? ""}M${x} ${y}h${end - x}v1h${x - end}z`;
@@ -148,3 +147,9 @@ export function placeTile(place: string) {
     .join("");
   return `<svg class="pixel-tile shrink-0" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true"><path fill="${tile.tone}" d="M0 0h16v16H0z"/>${paths}</svg>`;
 }
+
+const drawn = new Map(Object.entries(tiles).map(([place, tile]) => [place, svg(tile)]));
+const drawnPin = svg(pin);
+
+/** A place's tile, by HetrixTools' name for the place. */
+export const placeTile = (place: string) => drawn.get(place) ?? drawnPin;

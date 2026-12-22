@@ -599,6 +599,15 @@ html[data-theme="light"] main {
   }
 }
 
+/*
+ * Around its own middle: an icon's box may start before its grid does
+ * (icon.astro), which the browser leaves out when it finds the center of
+ * the box, so an icon came out a screen pixel right and down.
+ */
+.pixel-arrow > path {
+  transform-box: fill-box;
+}
+
 /* Inline text link, as in Carbon: link color, always underlined. */
 @utility link {
   color: var(--text-color-link);

@@ -2,6 +2,16 @@ import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import alpinejs from "@astrojs/alpinejs";
 
+// A page holds still while it loads (design.md, under Behavior). The three weights of Plex are preloaded (layout.astro),
+// and one that is late for the first frame all the same, on a slow connection's first visit, waits for the next page:
+// @fontsource's own rules would swap it in, and every line would end somewhere else.
+const fontsHoldStill = {
+  name: "fonts-hold-still",
+  enforce: "pre",
+  transform: (code, id) =>
+    /@fontsource\/ibm-plex-sans\/\d+\.css/.test(id) ? code.replaceAll("font-display: swap", "font-display: optional") : null,
+};
+
 // https://astro.build/config
 export default defineConfig({
   site: "https://status.quack.host",
@@ -9,7 +19,7 @@ export default defineConfig({
   trailingSlash: "always",
   integrations: [alpinejs()],
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), fontsHoldStill],
     server: {
       // Each repository's dev server has its own port (design.md, under
       // Repositories): this one's is 4324, set in package.json. When it is

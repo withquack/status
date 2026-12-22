@@ -1,207 +1,29 @@
 /**
- * Service Status' words and figures, and what an opened machine shows:
- * its outages, how fast it answers and its load over the last 24 hours,
- * as design's plan for Service Status has it.
- *
- * Plain functions that return HTML, so the same drawing is made in two
- * places: when the site is built, from the figures the API had then, to
- * give every panel its size from the first frame (status-row.astro keeps
- * it out of sight until the page has fresh figures), and in the page,
- * from the figures it fetches (status-list.astro).
+ * What a machine's row shows opened: its outages, how fast it answers and
+ * its load over the last 24 hours, as design's plan for Service Status has
+ * it. Every row shows the same parts in the same order, however many
+ * checks it has; a machine's load, which a site has none of, comes last.
  */
-import { forDevelopment as developedOn, machineWhere } from "../data/machines";
-import type { Check, Load, Machine, State } from "../data/status";
-import { placeTile } from "./status-places";
+import type { Load, Machine } from "../data/status.ts";
+import { countedFrom, outagesOf, present, thirtyDays } from "./status-figures.ts";
+import { placeTile } from "./status-places.ts";
+import { bytes, dayOf, esc, lasted, minute, moment, speed, type Reader } from "./status-words.ts";
 
-export const states: Record<State, { label: string; tag: string }> = {
-  up: { label: "Up", tag: "bg-green-70 text-green-20" },
-  down: { label: "Down", tag: "bg-red-70 text-red-20" },
-  maintenance: { label: "Maintenance", tag: "bg-blue-70 text-blue-20" },
-  paused: { label: "Not checked", tag: "bg-gray-70 text-gray-10" },
-};
-
-/**
- * What we develop on, as teal and livery: anyone may open it, but no customer's server depends on it. Listed apart,
- * under "For development", and left out of the line that says whether everything customers rely on is up.
- */
-export const forDevelopment = (name: string) => developedOn.includes(name.toLowerCase());
-
-/**
- * What a row says beside its name: where a machine of ours is; a site says nothing. The country is apart, as
- * `country`, for the row to leave out on a phone, where the line has room for the city only.
- */
-export function about(name: string) {
-  const where = machineWhere[name.toLowerCase()] ?? "";
-  const comma = where.lastIndexOf(", ");
-  return comma === -1 ? { city: where, country: "" } : { city: where.slice(0, comma), country: where.slice(comma) };
+/** Each part by its name in the row (status-row.astro), as HTML; empty when the machine has none of it. */
+export function panelOf(machine: Machine, reader: Reader) {
+  return { outages: outages(machine, reader), answers: answers(machine), load: machine.load ? load(machine.load, reader) : "" };
 }
 
-/** As Tag (tag.astro): a pill, here in a state's colors. */
-export const tagClass = (state: State) =>
-  `inline-flex h-6 items-center rounded-full px-2 type-label-01 ${states[state].tag}`;
-
-
-export const esc = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-export const minute = 60_000;
-
-export const time = new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const day = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long" });
-const dayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric" });
-export const utcDay = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", timeZone: "UTC" });
-export const utcDayInYear = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-/** A moment in the reader's own time: 14:02 today, November 29, 23:51 this year, November 18, 2025, before. */
-export function when(iso: string) {
-  const date = new Date(iso);
-  const now = new Date();
-  if (date.toDateString() === now.toDateString()) return time.format(date);
-  if (date.getFullYear() === now.getFullYear()) return `${day.format(date)}, ${time.format(date)}`;
-  return dayInYear.format(date);
-}
-
-function lasted(ms: number) {
-  const minutes = Math.round(ms / minute);
-  if (minutes < 1) return "under a minute";
-  if (minutes < 60) return plural(minutes, "minute");
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return [plural(hours, "hour"), minutes % 60 ? plural(minutes % 60, "minute") : ""].join(" ").trim();
-  const days = Math.floor(hours / 24);
-  return [plural(days, "day"), hours % 24 ? plural(hours % 24, "hour") : ""].join(" ").trim();
-}
-
-/** Rounded down, so a day with any downtime never reads as 100%. */
-export function percent(value: number) {
-  const down = Math.floor(value * 100 + 1e-6) / 100;
-  return `${down.toFixed(2).replace(/\.?0+$/, "")}%`;
-}
-
-const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-
-/** In binary units, as QuackPlane writes them: 441 MiB, 1.5 GiB. */
-function bytes(count: number) {
-  let value = count;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${unit > 0 && value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
-}
-
-const rate = (count: number) => `${bytes(count)}/s`;
-
-/** The top of a chart in bytes: 1, 2 or 5 of a power of ten in the unit the peak is written in. */
-function ceiling(bytes: number) {
-  let unit = 1;
-  while (bytes / unit >= 1024 && unit < 1024 ** 3) unit *= 1024;
-  const value = Math.max(bytes / unit, 1);
-  const magnitude = 10 ** Math.floor(Math.log10(value));
-  const top = [1, 2, 5, 10].find((step) => step * magnitude >= value)! * magnitude;
-  // 1000 KiB is written 1 MiB.
-  return top >= 1000 && unit < 1024 ** 4 ? 1024 * unit : top * unit;
-}
-
-/** "New York" from HetrixTools' new_york. */
-const place = (key: string) =>
-  key
-    .split("_")
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(" ");
-
-export const worst = (values: (number | null)[]) => {
-  const known = values.filter((value): value is number => value !== null);
-  return known.length ? Math.min(...known) : null;
-};
-
-/**
- * A chart's present figure: the newest there is of its last hour, as New Relic has a step some minutes late. Null when
- * the hour has none, as when the machine is down: what it last sent is not how it is now.
- */
-export const present = (values: (number | null)[]) =>
-  values.slice(-6).reverse().find((value) => value !== null) ?? null;
-
-/* ---------------------------------------------------------------------
- * A machine's figures, from its checks
- * ------------------------------------------------------------------- */
-
-/**
- * The last 30 days to today, in UTC as HetrixTools counts them: each day's worst uptime of the machine's checks, null
- * on a day HetrixTools has no figures for, as before a check was made or while it was not checking.
- */
-export function thirtyDays(machine: Machine) {
-  const today = new Date();
-  return Array.from({ length: 30 }, (_, index) => {
-    const date = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 29 + index));
-    const key = date.toISOString().slice(0, 10);
-    const days = machine.checks.map((check) => check.days.find((entry) => entry.date === key));
-    return {
-      date,
-      uptime: worst(days.map((entry) => entry?.uptime ?? null)),
-      outages: days.reduce((sum, entry) => sum + (entry?.outages ?? 0), 0),
-    };
-  });
-}
-
-/**
- * The first of the 30 days with figures, when some of them have none: the row's uptime and its outages are counted
- * from then. Null when every day has figures, or none has.
- */
-export function countedFrom(days: ReturnType<typeof thirtyDays>) {
-  const counted = days.filter((entry) => entry.uptime !== null);
-  return counted.length && counted.length < days.length ? counted[0].date : null;
-}
-
-/**
- * Down since the first check went down; up since the last one came back, but only from an outage in the last 30 days.
- * Without one it would be when the check began, or a date older than any figure on the page, and the row's uptime
- * already says it better.
- */
-export function since(machine: Machine) {
-  const times = machine.checks
-    .filter((check) => check.state === machine.state && check.since)
-    .map((check) => check.since!)
-    .sort();
-  if (!times.length || machine.state === "paused") return null;
-  if (machine.state === "up" && !machine.checks.some((check) => check.outages.length)) return null;
-  return machine.state === "down" ? times[0] : times[times.length - 1];
-}
-
-/* ---------------------------------------------------------------------
- * The panel of an opened row
- * ------------------------------------------------------------------- */
-
-export type Series = { name?: string; color: string; filled: boolean; values: (number | null)[] };
-
-export type Chart = {
-  label: string;
-  series: Series[];
-  top: number;
-  format: (value: number) => string;
-  /** What the figure is out of, written after it, as memory's "441 MiB / 899 MiB". */
-  of?: string;
-  /** When the first step starts, and how long each is, in milliseconds. */
-  from: number;
-  step: number;
-  /** When its figures end, once that is over an hour ago, as while New Relic refuses the tally; null when it is now. */
-  ended: string | null;
-};
-
-function section(title: string, body: string) {
-  return `<section class="mt-8 first:mt-0">
-    <h3 class="type-heading-01">${title}</h3>
-    ${body}
-  </section>`;
-}
+const heading = (title: string) => `<h3 class="type-heading-01">${title}</h3>`;
 
 /**
  * As Table in design: the header row on Layer 02, a hairline above every
- * row and under the last, each row a whole multiple of 4px tall.
+ * row and under the last, each row a whole multiple of 4px tall. The table
+ * paints the header row's 44px itself: a row's own color is painted cell by
+ * cell, and shows a seam where two of them meet between screen pixels.
  */
 function table(head: string[], rows: string[][]) {
-  // 8px between two cells on the smallest phone, as design's Table, so a table of two columns fits it.
+  // 8px between two cells on the smallest phone, as design's Table, so two columns fit it.
   const sides = "px-4 max-[22rem]:not-first:pl-2 max-[22rem]:not-last:pr-2";
   const cell = "pt-[calc(1rem-1px)] align-top font-normal whitespace-nowrap border-t border-subtle";
   const body = rows
@@ -214,223 +36,243 @@ function table(head: string[], rows: string[][]) {
         .join("")}</tr>`;
     })
     .join("");
-  return `<div class="mt-4 overflow-x-auto"><table class="w-full border-separate border-spacing-0 text-left type-body-01">
-    <thead><tr class="bg-layer-02">${head.map((name) => `<th scope="col" class="whitespace-nowrap ${sides} py-3 type-heading-01">${name}</th>`).join("")}</tr></thead>
+  return `<div class="mt-4 overflow-x-auto"><table class="w-full border-separate border-spacing-0 bg-[linear-gradient(var(--background-color-layer-02)_2.75rem,transparent_0)] text-left type-body-01 forced-colors:bg-none">
+    <thead><tr>${head.map((name) => `<th scope="col" class="whitespace-nowrap ${sides} py-3 type-heading-01">${name}</th>`).join("")}</tr></thead>
     <tbody>${body}</tbody>
   </table></div>`;
 }
 
-/** One figure of a chart, as it is written beside the chart's name. */
-export const reading = (spec: Chart, value: number | null) =>
-  value === null ? "no figure" : spec.of ? `${spec.format(value)} / ${spec.of}` : spec.format(value);
+/* ---------------------------------------------------------------------
+ * Outages
+ * ------------------------------------------------------------------- */
 
-/** A line chart of the last 24 hours, with the present value under its name, as the QuackPlane drawing has it. */
-function chart(spec: Chart) {
-  const width = spec.series[0].values.length - 1;
-  const y = (value: number) => (100 - (Math.min(value, spec.top) / spec.top) * 100).toFixed(2);
-  const marks = spec.series
-    .map((series) => {
-      const runs: string[][] = [[]];
-      series.values.forEach((value, index) => {
-        if (value === null) runs.push([]);
-        else runs[runs.length - 1].push(`${index},${y(value)}`);
-      });
-      return runs
-        .filter((run) => run.length > 1)
-        .map((run) => {
-          const area = series.filled
-            ? `<polygon points="${run[0].split(",")[0]},100 ${run.join(" ")} ${run[run.length - 1].split(",")[0]},100" fill="${series.color}" fill-opacity="0.18" />`
-            : "";
-          return `${area}<polyline points="${run.join(" ")}" fill="none" stroke="${series.color}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />`;
-        })
-        .join("");
-    })
-    .join("");
-
-  const readouts = spec.series
-    .map((series) => {
-      const now = present(series.values);
-      const value = `<span data-value class="text-primary">${reading(spec, now)}</span>`;
-      return series.name
-        ? `<span class="inline-flex items-center gap-1.5"><span class="size-2" style="background:${series.color}"></span>${series.name} ${value}</span>`
-        : value;
-    })
-    .join("");
-
-  const summary = spec.series
-    .map((series) => {
-      const now = present(series.values);
-      const known = series.values.filter((value): value is number => value !== null);
-      const peak = known.length ? Math.max(...known) : null;
-      return `${series.name ? `${series.name}: ` : ""}${spec.ended ? "last" : "now"} ${reading(spec, now)}, highest ${reading(spec, peak)}`;
-    })
-    .join("; ");
-
-  // 20 + 4 + 20 for the name and the figures, 8 + 64 + 4 + 16 for the chart and its times: 136px. The scale's column
-  // is as wide on every chart, room for its longest figure, 500 KiB/s, so the four charts start at one line.
-  return `<figure data-chart class="min-w-0">
-    <figcaption>
-      <span class="block type-heading-01">${spec.label}</span>
-      <span class="mt-1 flex h-5 gap-4 whitespace-nowrap type-body-01 tabular-nums text-secondary">${readouts}</span>
-    </figcaption>
-    <div class="mt-2 grid grid-cols-[4rem_minmax(0,1fr)] gap-x-2">
-      <div class="flex h-16 flex-col justify-between whitespace-nowrap text-right text-[0.75rem] leading-none tracking-[0.32px] text-helper" aria-hidden="true">
-        <span>${spec.format(spec.top).replace(/\.0(?=\D)/, "")}</span><span>0</span>
-      </div>
-      <div data-plot class="relative h-16 touch-pan-y">
-        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" role="img" aria-label="${esc(`${spec.label} over ${spec.ended ? `the 24 hours to ${spec.ended}` : "the last 24 hours"}: ${summary}.`)}">
-          <line x1="0" x2="${width}" y1="0" y2="0" stroke="#393939" stroke-width="1" vector-effect="non-scaling-stroke" />
-          <line x1="0" x2="${width}" y1="100" y2="100" stroke="#525252" stroke-width="1" vector-effect="non-scaling-stroke" />
-          ${marks}
-          <line data-cross x1="0" x2="0" y1="0" y2="100" stroke="#c6c6c6" stroke-width="1" vector-effect="non-scaling-stroke" visibility="hidden" />
-        </svg>
-      </div>
-      <span></span>
-      <div class="mt-1 flex justify-between type-label-01 text-helper" aria-hidden="true">
-        <span>24 hours ${spec.ended ? "before" : "ago"}</span><span data-at>${spec.ended ?? "Now"}</span>
-      </div>
-    </div>
-  </figure>`;
+/**
+ * When each was and how long it lasted, two columns, so they fit a phone. Under the first is what else there is to
+ * know of it: that it was planned, or that one check alone was out.
+ */
+function outages(machine: Machine, reader: Reader) {
+  const title = heading("Outages in the last 30\u00a0days");
+  const all = outagesOf(machine);
+  if (!all.length) {
+    // Said as far back as there are figures, as the row's uptime is.
+    const from = countedFrom(thirtyDays(machine, reader.now));
+    return `${title}<p class="mt-2 text-secondary">${from ? `None since ${dayOf(from, reader.now)}.` : "None."}</p>`;
+  }
+  return (
+    title +
+    table(
+      ["When", "Lasted"],
+      all.map(({ start, end, maintenance, only }) => {
+        const more = [maintenance ? "Planned maintenance" : "", only.length ? `${esc(only.join(", "))} only` : ""].filter(Boolean).join(", ");
+        const length = lasted((end ? Date.parse(end) : reader.now) - Date.parse(start));
+        return [
+          `<span class="block whitespace-normal">${moment("row", start, reader)}${end ? ` to ${moment("until", end, reader, start)}` : ""}</span>` +
+            (more && `<span class="block whitespace-normal text-secondary">${more}</span>`),
+          end ? length : `${length} so far`,
+        ];
+      }),
+    )
+  );
 }
 
-function loadCharts(load: Load): Chart[] {
+/* ---------------------------------------------------------------------
+ * How fast it answers
+ * ------------------------------------------------------------------- */
+
+/** "New York" from HetrixTools' new_york. */
+const place = (key: string) =>
+  key
+    .split("_")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+
+/**
+ * How long the machine takes to answer each place, on average over the days there are figures for: "From New York,
+ * answers in 296 ms". A machine with several checks has one figure for a place, as the same machine answers them all.
+ * Each place has its tile beside its name, so every cell's line is the tile's 32px, and a row 64px with its hairline.
+ */
+function answers(machine: Machine) {
+  const times: Record<string, { sum: number; count: number }> = {};
+  for (const { response } of machine.checks.flatMap((check) => check.days)) {
+    for (const [key, ms] of Object.entries(response)) {
+      const time = (times[key] ??= { sum: 0, count: 0 });
+      time.sum += ms;
+      time.count++;
+    }
+  }
+  const rows = Object.entries(times).map(([key, { sum, count }]) => [
+    `<span class="flex h-8 items-center gap-3 max-[22rem]:gap-2">${placeTile(key)}${esc(place(key))}</span>`,
+    `<span class="flex h-8 items-center">${Math.round(sum / count)}\u00a0ms</span>`,
+  ]);
+  // A heartbeat, as teal's agent sends, is no answer to time.
+  return rows.length ? heading("How fast it answers, on average") + table(["From", "Answers in"], rows) : "";
+}
+
+/* ---------------------------------------------------------------------
+ * Load
+ * ------------------------------------------------------------------- */
+
+type Series = { name?: string; color: string; filled: boolean; values: (number | null)[] };
+
+export type Chart = {
+  label: string;
+  series: Series[];
+  top: number;
+  format: (value: number) => string;
+  /** What the figure is out of, written after it, as memory's "441 MiB of 899 MiB". */
+  of?: string;
+  /** When the first step starts, and how long each is, in milliseconds. */
+  from: number;
+  step: number;
+  /** When its figures end, once that is over an hour ago, as while New Relic refuses the tally; null when it is now. */
+  ended: string | null;
+};
+
+/**
+ * QuackPlane's two, for the first line of a chart and the second, told apart by every kind of color vision, and none of
+ * them a status color.
+ */
+const cyan = "#1192e8";
+const magenta = "#ee5396";
+
+/** The first of 1, 2 and 5 of a power of ten that is no less: a chart's top. */
+function round(value: number) {
+  const magnitude = 10 ** Math.floor(Math.log10(value));
+  return [1, 2, 5, 10].find((step) => step * magnitude >= value)! * magnitude;
+}
+
+/** The top of a chart in bytes, round in the unit the peak is written in. */
+function ceiling(bytes: number) {
+  let unit = 1;
+  while (bytes / unit >= 1024 && unit < 1024 ** 3) unit *= 1024;
+  const top = round(Math.max(bytes / unit, 1));
+  // 1000 KiB is written 1 MiB.
+  return top >= 1000 && unit < 1024 ** 4 ? 1024 * unit : top * unit;
+}
+
+/** QuackPlane's four graphs, in its order and its words; the first line of each is filled. */
+export function chartsOf(load: Load, now: number): Chart[] {
   const from = Date.parse(load.from);
   const step = load.step * 1000;
   // The newest step is up to half an hour old as the tally fetches them.
   const end = from + load.cpu.length * step;
-  const ended = Date.now() - end > 60 * minute ? when(new Date(end).toISOString()) : null;
-  // Traffic's scale goes to 1 KiB/s at least, as QuackPlane's does, so a quiet day still has one worth reading.
-  const peak = (values: (number | null)[], least: number) =>
-    Math.max(least, ...values.filter((value): value is number => value !== null));
-  const percentOf = (value: number) => `${value.toFixed(1)}%`;
+  const ended = now - end > 60 * minute ? new Date(end).toISOString() : null;
+  const peak = (values: (number | null)[], least: number) => Math.max(least, ...values.filter((value) => value !== null));
   // Memory in use out of what the machine has, the chart's top being all of it, as QuackPlane writes it.
   const memory = load.memoryTotal
     ? { top: load.memoryTotal, of: bytes(load.memoryTotal) }
     : { top: ceiling(peak(load.memory, 1)) };
-  // QuackPlane's four graphs, in its order, its words and its colors; the first line of each is filled.
+  const all = { from, step, ended };
   return [
-    { label: "CPU", top: 100, format: percentOf, from, step, ended, series: [{ color: "#33b1ff", filled: true, values: load.cpu }] },
-    { label: "Memory", ...memory, format: bytes, from, step, ended, series: [{ color: "#be95ff", filled: true, values: load.memory }] },
+    { ...all, label: "Processor", top: 100, format: (value) => `${value.toFixed(1)}%`, series: [{ color: cyan, filled: true, values: load.cpu }] },
+    { ...all, label: "Memory", ...memory, format: bytes, series: [{ color: cyan, filled: true, values: load.memory }] },
     {
+      ...all,
       label: "Network",
-      top: ceiling(peak([...load.received, ...load.sent], 1024)),
-      format: rate,
-      from,
-      step,
-      ended,
+      // To 10 kbps at least, and a disk's to 1 KiB/s, so a quiet day still has a line worth reading. In bytes, as it is counted.
+      top: round(peak([...load.received, ...load.sent], 1250) * 8) / 8,
+      format: speed,
       series: [
-        { name: "In", color: "#f1c21b", filled: true, values: load.received },
-        { name: "Out", color: "#78a9ff", filled: false, values: load.sent },
+        { name: "In", color: cyan, filled: true, values: load.received },
+        { name: "Out", color: magenta, filled: false, values: load.sent },
       ],
     },
     {
-      label: "Disk I/O",
+      ...all,
+      label: "Disk",
       top: ceiling(peak([...load.diskRead, ...load.diskWrite], 1024)),
-      format: rate,
-      from,
-      step,
-      ended,
+      format: (value) => `${bytes(value)}/s`,
       series: [
-        { name: "Read", color: "#f1c21b", filled: true, values: load.diskRead },
-        { name: "Written", color: "#78a9ff", filled: false, values: load.diskWrite },
+        { name: "Read", color: cyan, filled: true, values: load.diskRead },
+        { name: "Written", color: magenta, filled: false, values: load.diskWrite },
       ],
     },
   ];
 }
 
-function loadSection(charts: Chart[]) {
-  return section(
-    charts[0].ended ? "Load when it was last sent" : "Load over the last 24 hours",
-    `<div class="mt-4 grid gap-x-8 gap-y-6 md:grid-cols-2">${charts.map(chart).join("")}</div>`,
+function load(figures: Load, reader: Reader) {
+  const charts = chartsOf(figures, reader.now);
+  return (
+    heading(charts[0]!.ended ? "Load when it was last sent" : "Load over the last 24\u00a0hours") +
+    `<div class="mt-4 grid gap-x-8 gap-y-6 md:grid-cols-2">${charts.map((spec) => chart(spec, reader)).join("")}</div>`
   );
 }
 
-function outagesSection(machine: Machine) {
-  // Which check each was on, when the machine's checks have names to tell them apart.
-  const several = new Set(machine.checks.map((check) => check.name)).size > 1;
-  const outages = machine.checks
-    .flatMap((check) => check.outages.map((outage) => ({ ...outage, check: check.name })))
-    .sort((a, b) => (a.start < b.start ? 1 : -1));
-  if (!outages.length) {
-    // Said as far back as there are figures, as the row's uptime is.
-    const from = countedFrom(thirtyDays(machine));
-    return section(
-      "Outages in the last 30 days",
-      `<p class="mt-2 text-secondary">${from ? `None since ${utcDay.format(from)}.` : "None."}</p>`,
-    );
-  }
-  // Most are outages, so what kind each was is only said when some was planned maintenance.
-  const planned = outages.some((outage) => outage.maintenance);
-  return section(
-    "Outages in the last 30 days",
-    table(
-      ["Started", "Ended", "Lasted", ...(several ? ["Check"] : []), ...(planned ? ["Kind"] : [])],
-      outages.map((outage) => {
-        const start = new Date(outage.start);
-        const end = outage.end ? new Date(outage.end) : null;
-        const length = (end ?? new Date()).getTime() - start.getTime();
-        return [
-          moment(start),
-          end ? (end.toDateString() === start.toDateString() ? time.format(end) : moment(end, true)) : "Not yet",
-          end ? lasted(length) : `${lasted(length)} so far`,
-          ...(several ? [esc(outage.check)] : []),
-          ...(planned ? [outage.maintenance ? "Planned maintenance" : "Outage"] : []),
-        ];
-      }),
-    ),
-  );
+/** One figure of a chart, as it is written beside the chart's name. */
+export const reading = (spec: Chart, value: number | null) =>
+  value === null ? "no figure" : spec.of ? `${spec.format(value)} of ${spec.of}` : spec.format(value);
+
+/** What a chart shows, for whoever cannot see it: "Processor over the last 24 hours: now 2.3%, highest 14.0%." */
+export function spoken(spec: Chart) {
+  const said = spec.series.map((series) => {
+    const known = series.values.filter((value) => value !== null);
+    const now = `${spec.ended ? "last" : "now"} ${reading(spec, present(series.values))}`;
+    return `${series.name ? `${series.name}: ` : ""}${now}, highest ${reading(spec, known.length ? Math.max(...known) : null)}`;
+  });
+  return `${spec.label} over ${spec.ended ? "the 24 hours before its figures end" : "the last 24 hours"}: ${said.join("; ")}.`;
 }
 
-/**
- * When an outage started or ended, in the reader's own time and always to the minute: 14:02 today, November 29, 23:51
- * this year, December 29, 2025, 23:51 before. An end on another day than its start always says its day.
- */
-function moment(date: Date, withDay = false) {
-  const now = new Date();
-  if (!withDay && date.toDateString() === now.toDateString()) return time.format(date);
-  const onDay = date.getFullYear() === now.getFullYear() ? day.format(date) : dayInYear.format(date);
-  return `${onDay}, ${time.format(date)}`;
-}
+/** Where a value is on its chart, as a share of the height, from the top. */
+export const height = (spec: Chart, value: number) => 100 - (Math.min(value, spec.top) / spec.top) * 100;
 
 /**
- * Each place's average answer over the days it has figures for, a place to a row, so the table is as narrow as its
- * checks are few and fits a phone: "From New York, answers in 296 ms". Each place has its tile beside its name, so
- * every cell's line is the tile's 32px, and a row 64px with its hairline.
+ * A chart's lines. They are drawn in the reader's browser (status-live.ts), from the figures the page brings with it:
+ * only an opened row shows them, and as part of the page they would be the same 144 values sent twice, and a quarter of
+ * the work of writing it.
  */
-function responseSection(machine: Machine) {
-  const places = [...new Set(machine.checks.flatMap((check) => check.days.flatMap((entry) => Object.keys(entry.response))))];
-  if (!places.length) return "";
-  const average = (check: Check, key: string) => {
-    const values = check.days.map((entry) => entry.response[key]).filter((ms) => ms !== undefined);
-    return values.length ? `${Math.round(values.reduce((sum, ms) => sum + ms, 0) / values.length)} ms` : "";
-  };
-  // A column for each check that is timed: a heartbeat, as teal's agent sends, has no answer to time.
-  const timed = machine.checks.filter((check) => check.days.some((entry) => Object.keys(entry.response).length));
-  const several = timed.length > 1;
-  return section(
-    "How fast it answers, on average",
-    table(
-      ["From", ...(several ? timed.map((check) => esc(check.name)) : ["Answers in"])],
-      places.map((key) => [
-        `<span class="flex h-8 items-center gap-3 max-[22rem]:gap-2">${placeTile(key)}${esc(place(key))}</span>`,
-        ...timed.map((check) => `<span class="flex h-8 items-center">${average(check, key)}</span>`),
-      ]),
-    ),
-  );
-}
+export const linesOf = (spec: Chart) =>
+  spec.series
+    .map((series) => {
+      const runs: string[][] = [[]];
+      series.values.forEach((value, index) => {
+        if (value === null) runs.push([]);
+        else runs[runs.length - 1]!.push(`${index},${height(spec, value).toFixed(2)}`);
+      });
+      return runs
+        .filter((run) => run.length > 1)
+        .map((run) => {
+          const [first, last] = [run[0]!.split(",")[0], run[run.length - 1]!.split(",")[0]];
+          const area = series.filled ? `<polygon points="${first},100 ${run.join(" ")} ${last},100" fill="${series.color}" fill-opacity="0.18"/>` : "";
+          return `${area}<polyline points="${run.join(" ")}" fill="none" stroke="${series.color}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+        })
+        .join("");
+    })
+    .join("");
 
 /**
- * Everything an opened row shows, and its charts, for the pointer to read.
- * Every row shows the same parts in the same order, however many checks
- * it has: its outages say which check a fault was on, so there is no
- * table of checks. A machine's load, which a site has none of, comes last.
+ * A chart of 24 hours, all but its lines: its name, its present figures, its scale and its times. Without scripts it is
+ * the figures alone. The marks at its end are for the moment being read (status-live.ts).
  */
-export function panel(machine: Machine) {
-  const charts = machine.load ? loadCharts(machine.load) : [];
-  const html = [
-    outagesSection(machine),
-    responseSection(machine),
-    charts.length ? loadSection(charts) : "",
-  ].join("");
-  return { html, charts };
+function chart(spec: Chart, reader: Reader) {
+  const width = spec.series[0]!.values.length - 1;
+  const readouts = spec.series
+    .map((series) => {
+      const value = `<span data-value class="text-primary">${reading(spec, present(series.values))}</span>`;
+      return series.name
+        ? `<span class="inline-flex items-center gap-1.5"><span class="size-2 forced-color-adjust-none" style="background:${series.color}"></span>${series.name} ${value}</span>`
+        : value;
+    })
+    .join("");
+
+  // 20 + 4 + 20 for the name and the figures, 8 + 64 + 4 + 16 for the chart and its times: 136px. The scale's column
+  // is as wide on every chart, room for its longest figure, 500 KiB/s, so the four charts start at one line.
+  return `<figure data-chart class="min-w-0">
+    <figcaption>
+      <span class="block type-heading-01">${spec.label}${spec.ended ? "" : `<span class="in-[.js]:hidden"> now</span>`}</span>
+      <span class="mt-1 flex h-5 gap-4 whitespace-nowrap type-body-01 tabular-nums text-secondary">${readouts}</span>
+    </figcaption>
+    <div class="mt-2 hidden grid-cols-[4rem_minmax(0,1fr)] gap-x-2 in-[.js]:grid">
+      <div class="flex h-16 flex-col justify-between whitespace-nowrap text-right text-[0.75rem] leading-none tracking-[0.32px] text-helper" aria-hidden="true">
+        <span>${spec.format(spec.top).replace(/\.0(?=\D)/, "")}</span><span>0</span>
+      </div>
+      <div data-plot class="relative h-16 cursor-crosshair touch-pan-y">
+        <svg class="absolute inset-0 size-full overflow-visible" viewBox="0 0 ${width} 100" preserveAspectRatio="none" role="img" aria-label="${esc(spoken(spec))}"><line x1="0" x2="${width}" y1="0" y2="0" stroke="#393939" stroke-width="1" vector-effect="non-scaling-stroke"/><line x1="0" x2="${width}" y1="100" y2="100" stroke="#525252" stroke-width="1" vector-effect="non-scaling-stroke"/><g data-drawn></g></svg>
+        <span data-marks hidden class="pointer-events-none absolute inset-0"><span data-mark class="absolute inset-y-0 w-px bg-gray-30"></span>${spec.series.map((series) => `<span data-mark class="absolute -ml-[3.5px] -mt-1 size-2" style="background:${series.color}"></span>`).join("")}</span>
+      </div>
+      <span></span>
+      <div class="mt-1 flex justify-between type-label-01 text-helper" aria-hidden="true">
+        <span>24\u00a0hours ${spec.ended ? "before" : "ago"}</span><span data-at>${spec.ended ? moment("since", spec.ended, reader) : "Now"}</span>
+      </div>
+    </div>
+  </figure>`;
 }

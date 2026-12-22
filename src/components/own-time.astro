@@ -1,0 +1,31 @@
+---
+/**
+ * The page's moments in the reader's own time (design.md, Voice): a server
+ * cannot know their time zone, so it writes each in UTC, saying so, and
+ * this says it again from the same file (lib/when.js). It stands before the
+ * first of them and watches the page arrive, since a browser draws what it
+ * has of a page while the rest is on its way: each moment is said again as
+ * it comes in, before it is ever drawn. Once the page is whole,
+ * status-live.ts writes its own.
+ */
+import source from "../lib/when.js?raw";
+
+const when = source.replace(/^\/\/.*\n|\/\*\*[\s\S]*?\*\//g, "").replace("export function", "function").trim();
+const script = `(function () {
+${when}
+  function ownTime() {
+    document.querySelectorAll("time[data-when]").forEach(function (time) {
+      var said = when(time.dataset.when, time.dateTime, time.dataset.from || Date.now(), false);
+      if (time.textContent !== said) time.textContent = said;
+    });
+  }
+  var arriving = new MutationObserver(ownTime);
+  arriving.observe(document, { childList: true, characterData: true, subtree: true });
+  document.addEventListener("DOMContentLoaded", function () {
+    arriving.disconnect();
+    ownTime();
+  });
+})();`;
+---
+
+<script is:inline set:html={script} />

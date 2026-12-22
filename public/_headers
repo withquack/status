@@ -16,6 +16,10 @@
   Permissions-Policy: camera=(), geolocation=(), microphone=()
   ! Access-Control-Allow-Origin
 
+# The Terms as text, which the Client Portal reads: a search finds the page.
+/terms-of-service.md
+  X-Robots-Tag: noindex
+
 # How long a visitor's browser may keep what it has fetched. Cloudflare
 # Pages otherwise tells the browser to ask again for every file on every
 # page, so that fonts and pictures arrive a moment after the page that uses
