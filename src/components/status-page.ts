@@ -22,26 +22,8 @@ export type Row = { name: string; developing: boolean; words: Record<string, str
 export type Page = { picture: Picture; answer: string; checked: string; notice: string; rows: Row[] };
 
 export function pageOf(status: ServiceStatus | null, reader: Reader, late = false): Page {
-  bridge(status);
   const old = !status || stale(status, reader.now);
   return { ...answerOf(status, reader, late), rows: (status?.machines ?? []).map((machine) => rowOf(machine, reader, old)) };
-}
-
-/**
- * Until the tally that sends each check's days by their dates is deployed: it sent them as a list, each with how long
- * the check took to answer each place that day.
- */
-function bridge(status: ServiceStatus | null) {
-  for (const check of (status?.machines ?? []).flatMap((machine) => machine.checks)) {
-    if (!Array.isArray(check.days)) continue;
-    const list = check.days as { date: string; uptime: number | null; response: Record<string, number> }[];
-    const times: Record<string, number[]> = {};
-    for (const [where, ms] of list.flatMap((day) => Object.entries(day.response))) (times[where] ??= []).push(ms);
-    check.days = Object.fromEntries(list.flatMap(({ date, uptime }) => (uptime === null ? [] : [[date, uptime]])));
-    check.answers = Object.fromEntries(
-      Object.entries(times).map(([where, all]) => [where, Math.round(all.reduce((sum, ms) => sum + ms, 0) / all.length)]),
-    );
-  }
 }
 
 /* ---------------------------------------------------------------------
