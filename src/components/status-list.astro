@@ -29,22 +29,25 @@ import { levels } from "./status-page";
     })();
   </script>
   <!--
-    The search, as QuackPlane's: a well of 48px on the layer's fill, its
-    icon and words in secondary text, its focus ring inside its edge. It is
-    a script's work, so it is there when scripts run.
+    The search, a field as design's (Field): its name above it, always
+    shown, over a well of 48px on the layer's fill, its icon in secondary
+    text and its focus ring inside its edge. It is a script's work, so it
+    is there when scripts run.
   -->
-  <div class="relative mt-6 hidden in-[.js]:block">
-    <Icon name="search" size={16} class="pointer-events-none absolute left-4 top-4 text-secondary" />
-    <input
-      data-search
-      type="search"
-      aria-label="Search by name or place"
-      placeholder="Search by name or place"
-      autocomplete="off"
-      spellcheck="false"
-      enterkeyhint="search"
-      class="block h-12 w-full bg-layer pl-11 pr-4 type-body-02 text-primary transition-colors duration-70 ease-productive placeholder:text-secondary hover:bg-layer-hover focus-inset [&::-webkit-search-cancel-button]:appearance-none"
-    />
+  <div class="mt-6 hidden in-[.js]:block">
+    <label for="find" class="block type-label-01 text-secondary">Search by name or place</label>
+    <div class="relative mt-2">
+      <Icon name="search" size={16} class="pointer-events-none absolute left-4 top-4 text-secondary" />
+      <input
+        id="find"
+        data-search
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        enterkeyhint="search"
+        class="block h-12 w-full bg-layer pl-11 pr-4 type-body-02 text-primary transition-colors duration-70 ease-productive hover:bg-layer-hover focus-inset [&::-webkit-search-cancel-button]:appearance-none"
+      />
+    </div>
   </div>
 
   <div data-list="used" class="mt-6 in-[.js]:mt-2"><!--used--><!--/used--></div>

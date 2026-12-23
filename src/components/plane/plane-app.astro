@@ -348,6 +348,8 @@ const wide = (out: boolean) => out && "wide";
   .plane {
     container: plane / inline-size;
     min-width: 0;
+    /* A picture keeps its own colors in a reader's contrast theme. */
+    forced-color-adjust: none;
   }
 
   /* Every length in the picture is a number of --u, a pixel. The grid's 88 is whole at 125%, as 86 was not. */
