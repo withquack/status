@@ -352,7 +352,7 @@ const wide = (out: boolean) => out && "wide";
     forced-color-adjust: none;
   }
 
-  /* Every length in the picture is a number of --u, a pixel. The grid's 88 is whole at 125%, as 86 was not. */
+  /* Every length in the picture is a number of --u, a pixel. */
   .ground {
     --u: 1px;
     position: relative;
@@ -363,10 +363,6 @@ const wide = (out: boolean) => out && "wide";
     font-size: calc(12.5 * var(--u));
     line-height: 1.35;
     white-space: nowrap;
-    background-image:
-      linear-gradient(to right, rgb(255 255 255 / 0.08) var(--hairline), transparent var(--hairline)),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.08) var(--hairline), transparent var(--hairline));
-    background-size: calc(88 * var(--u)) calc(88 * var(--u));
   }
 
   /*
